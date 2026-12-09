@@ -17,14 +17,7 @@ check-user:
     go vet ./internal/mapi/... ./src/app/...
     npm run -w @marcfargas/go-mapi-app-frontend check
 
-[unix]
-test-service:
-    go test ./src/service/...
-
-check-service:
-    go vet ./src/service/...
-
-check-portable: test-user check-user test-service check-service e2e-user test-release
+check-portable: test-user check-user e2e-user
 
 [unix]
 test-release:
@@ -37,7 +30,7 @@ test-release:
     uv run --script tests/release/ReusedRelease.Tests.py
 
 test-windows: _require-disposable build-frontend
-    go test ./internal/mapi/... ./src/app/... ./src/service/...
+    go test ./internal/mapi/... ./src/app/...
 
 sandbox-smoke:
     pwsh -NoProfile -File tests/sandbox/run.ps1 -Smoke
@@ -63,11 +56,8 @@ test-windows-tooling:
 test-native-inputs *args:
     pwsh -NoProfile -File tests/sandbox/native/Inputs.Tests.ps1 "$@"
 
-build-service:
-    go build ./src/service/...
-
-build-service-windows output="release/service/go-mapi-service.exe":
-    pwsh -NoProfile -File src/service/build.ps1 -OutputPath '{{output}}'
+package-msi version="4.0.0":
+    pwsh -NoProfile -File src/installer/msi/build.ps1 -Version '{{version}}' -AppExePath src/app/build/bin/go-mapi.exe -X64DllPath src/interceptor/build-x64/bin/go-mapi.dll -X86DllPath src/interceptor/build-x86/bin/go-mapi.dll -OutputDir release/msi
 
 e2e-user: build-frontend
     npm run -w @marcfargas/go-mapi-e2e test

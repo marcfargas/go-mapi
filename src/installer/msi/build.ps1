@@ -43,6 +43,7 @@ $wixproj = Join-Path $PSScriptRoot 'GoMapi.wixproj'
 $args = @(
     'build', $wixproj,
     '-c', 'Release',
+    '--no-incremental',
     "-p:OutputName=$outputName",
     "-p:MsiProductVersion=$msiVersion",
     "-p:ProductVersion=$cleanVersion",

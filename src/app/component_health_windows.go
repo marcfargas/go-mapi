@@ -5,10 +5,12 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 var (
@@ -56,4 +58,25 @@ func readPEProductVersion(path string) (string, error) {
 		return "", fmt.Errorf("VerQueryValueW: %w", callErr)
 	}
 	return windows.UTF16PtrToString((*uint16)(value)), nil
+}
+
+// checkHKCUMailClientOverride detects if the current user has a per-user
+// HKCU\SOFTWARE\Clients\Mail default that shadows the machine-wide HKLM
+// go-mapi Simple MAPI registration (a common cause of "Send to" still opening
+// another client). Query-only.
+func checkHKCUMailClientOverride() (string, bool) {
+	key, err := registry.OpenKey(registry.CURRENT_USER, `SOFTWARE\Clients\Mail`, registry.QUERY_VALUE)
+	if err != nil {
+		return "", false
+	}
+	defer key.Close()
+	val, _, err := key.GetStringValue("")
+	if err != nil {
+		return "", false
+	}
+	val = strings.TrimSpace(val)
+	if val == "" || strings.EqualFold(val, "go-mapi") {
+		return "", false
+	}
+	return val, true
 }
