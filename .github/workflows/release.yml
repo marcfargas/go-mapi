@@ -38,12 +38,18 @@ jobs:
         with:
           ref: ${{ steps.meta.outputs.tag }}
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
       - uses: ./.github/actions/setup-windows
         with:
-          go: true
-          node: true
-          native: true
-          dotnet: true
+          groups: native user
 
       - name: Build frontend and app binary
         env:
