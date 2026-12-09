@@ -59,7 +59,7 @@ func TestReleaseWorkflowProducesSingleMSIAndLachispaManifest(t *testing.T) {
 		"src/installer/msi/build.ps1",
 		"go-mapi-update-v1",
 		"updates.lachispa.dev/marcfargas/go-mapi/desktop/",
-		"latest.json",
+		"latest.yml",
 		"SHA256SUMS.txt",
 		"wingetcreate",
 	} {

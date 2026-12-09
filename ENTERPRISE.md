@@ -53,7 +53,7 @@ Per-user settings in `%APPDATA%\go-mapi\settings.json`:
 ## Network & OAuth
 
 - **Gmail API:** `https://www.googleapis.com` and `https://oauth2.googleapis.com`
-- **Updates:** `https://updates.lachispa.dev/marcfargas/go-mapi/desktop/latest.json` (redirects to signed GitHub Release MSI; SHA-256 + Windows Authenticode verified before `msiexec` runs)
+- **Updates:** `https://updates.lachispa.dev/marcfargas/go-mapi/desktop/latest.yml` (redirects to signed GitHub Release MSI; SHA-256 + Windows Authenticode verified before `msiexec` runs)
 - **Custom Google Workspace OAuth client:** Enterprises wanting an internal-only OAuth consent screen can set machine environment variables `GOMAPI_OAUTH_CLIENT_ID` and `GOMAPI_OAUTH_CLIENT_SECRET` (Desktop app OAuth client).
 
 ## Diagnostics & troubleshooting

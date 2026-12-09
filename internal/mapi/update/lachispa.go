@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,8 +20,8 @@ import (
 
 const (
 	// DefaultLachispaFeedURL is the canonical Cloudflare Worker release-proxy
-	// endpoint for go-mapi's single machine-wide MSI.
-	DefaultLachispaFeedURL = "https://updates.lachispa.dev/marcfargas/go-mapi/desktop/latest.json"
+	// endpoint for go-mapi's single machine-wide MSI (served as text/yaml).
+	DefaultLachispaFeedURL = "https://updates.lachispa.dev/marcfargas/go-mapi/desktop/latest.yml"
 	LachispaManifestSchema = "go-mapi-update-v1"
 	maxManifestBytes       = 64 * 1024
 	maxMSIBytes            = 128 * 1024 * 1024
@@ -80,7 +79,7 @@ func validateHTTPSURL(raw string) error {
 	return nil
 }
 
-// FetchLachispaManifest fetches and validates latest.json from feedURL.
+// FetchLachispaManifest fetches and validates latest.yml from feedURL.
 func FetchLachispaManifest(ctx context.Context, client *http.Client, feedURL string) (LachispaManifest, error) {
 	if feedURL == "" {
 		feedURL = DefaultLachispaFeedURL
@@ -92,7 +91,7 @@ func FetchLachispaManifest(ctx context.Context, client *http.Client, feedURL str
 	if err != nil {
 		return LachispaManifest{}, err
 	}
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "text/yaml, text/plain")
 	req.Header.Set("User-Agent", "go-mapi-updater/4")
 
 	resp, err := client.Do(req)
@@ -112,14 +111,53 @@ func FetchLachispaManifest(ctx context.Context, client *http.Client, feedURL str
 		return LachispaManifest{}, errors.New("update manifest exceeds size limit")
 	}
 
-	var manifest LachispaManifest
-	if err := json.Unmarshal(body, &manifest); err != nil {
+	manifest, err := parseLachispaYAML(string(body))
+	if err != nil {
 		return LachispaManifest{}, fmt.Errorf("decode update manifest: %w", err)
 	}
 	if err := manifest.Validate(); err != nil {
 		return LachispaManifest{}, err
 	}
 	return manifest, nil
+}
+
+// parseLachispaYAML parses the flat key: value YAML manifest served at
+// /marcfargas/go-mapi/desktop/latest.yml without pulling in a YAML dependency.
+func parseLachispaYAML(raw string) (LachispaManifest, error) {
+	var m LachispaManifest
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, val, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		val = strings.Trim(strings.TrimSpace(val), `"'`)
+		switch key {
+		case "schema":
+			m.Schema = val
+		case "version":
+			m.Version = val
+		case "msiUrl":
+			m.MSIURL = val
+		case "sha256":
+			m.SHA256 = val
+		case "sizeBytes":
+			n, err := strconv.ParseInt(val, 10, 64)
+			if err != nil {
+				return LachispaManifest{}, fmt.Errorf("invalid sizeBytes %q: %w", val, err)
+			}
+			m.SizeBytes = n
+		case "releaseNotesUrl":
+			m.ReleaseNotesURL = val
+		case "publishedAt":
+			m.PublishedAt = val
+		}
+	}
+	return m, nil
 }
 
 // IsNewerVersion returns true iff candidate is strictly newer than current

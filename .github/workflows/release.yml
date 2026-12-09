@@ -107,7 +107,7 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
-      - name: Generate latest.json (updates.lachispa.dev) and SHA256SUMS.txt
+      - name: Generate latest.yml (updates.lachispa.dev) and SHA256SUMS.txt
         shell: pwsh
         run: |
           $ver = '${{ steps.meta.outputs.version }}'
@@ -116,17 +116,18 @@ jobs:
           $msiPath = Join-Path release/msi $msiName
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $msiPath).Hash.ToLowerInvariant()
           $size = (Get-Item -LiteralPath $msiPath).Length
+          $publishedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
           "$hash  $msiName" | Set-Content -Encoding utf8NoBOM -LiteralPath release/msi/SHA256SUMS.txt
-          $manifest = [ordered]@{
-            schema          = 'go-mapi-update-v1'
-            version         = $ver
-            msiUrl          = "https://updates.lachispa.dev/marcfargas/go-mapi/desktop/$msiName"
-            sha256          = $hash
-            sizeBytes       = $size
-            releaseNotesUrl = "https://github.com/marcfargas/go-mapi/releases/tag/$tag"
-            publishedAt     = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-          }
-          $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM -LiteralPath release/msi/latest.json
+          @(
+            "schema: go-mapi-update-v1"
+            "version: $ver"
+            "path: $msiName"
+            "msiUrl: https://updates.lachispa.dev/marcfargas/go-mapi/desktop/$msiName"
+            "sha256: $hash"
+            "sizeBytes: $size"
+            "releaseNotesUrl: https://updates.lachispa.dev/marcfargas/go-mapi/desktop/releases/$tag"
+            "publishedAt: $publishedAt"
+          ) | Set-Content -Encoding utf8NoBOM -LiteralPath release/msi/latest.yml
 
       - name: Create draft GitHub Release
         env:
@@ -139,7 +140,7 @@ jobs:
           if ('${{ inputs.prerelease }}' -eq 'true') { $flags += '--prerelease' }
           gh release create $tag `
             "release/msi/go-mapi-$ver-x64.msi" `
-            "release/msi/latest.json" `
+            "release/msi/latest.yml" `
             "release/msi/SHA256SUMS.txt" `
             @flags `
             --generate-notes

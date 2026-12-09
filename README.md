@@ -59,7 +59,7 @@ the new MAPI provider.
 ## Automatic updates
 
 By default, the MSI registers a daily Windows Scheduled Task (`go-mapi Auto Update`)
-that checks `https://updates.lachispa.dev/marcfargas/go-mapi/desktop/latest.json`,
+that checks `https://updates.lachispa.dev/marcfargas/go-mapi/desktop/latest.yml`,
 downloads the signed MSI, verifies its SHA-256 hash and Windows Authenticode
 signature, and installs it silently without forcing a reboot.
 
