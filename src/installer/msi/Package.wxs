@@ -1,18 +1,194 @@
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <!-- Thin system-SKU product entry. Reusable machine resources live in
-       SharedMachine.wxs so the suite can consume byte-identical components. -->
-  <Package Name="go-mapi system component" Manufacturer="go-mapi"
-    Version="$(var.MsiProductVersion)" UpgradeCode="$(var.UpgradeCode)"
-    ProductCode="$(var.ProductCode)" Scope="perMachine"
-    InstallerVersion="500" Compressed="yes">
-    <SummaryInformation Description="go-mapi machine-wide interceptor and resident update service" />
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="go-mapi"
+           Manufacturer="Marc Fargas"
+           Version="$(var.MsiProductVersion)"
+           UpgradeCode="2E050A24-94A2-4FC9-B176-C5CCC1225FE6"
+           Scope="perMachine"
+           InstallerVersion="500"
+           Compressed="yes">
+    <SummaryInformation Description="go-mapi — Windows Simple MAPI to Gmail bridge" />
     <MediaTemplate EmbedCab="yes" />
-    <Feature Id="SystemProduct" Title="go-mapi system component" Level="1" AllowAbsent="no">
+
+    <!-- Upgrade both current v4/beta-Suite and beta-System MSI families cleanly -->
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of go-mapi is already installed." />
+    <Upgrade Id="B3C97B33-3F10-47CA-9FA7-24EE3B75E325">
+      <UpgradeVersion Minimum="0.0.0.0" IncludeMinimum="yes" Property="OLD_SYSTEM_MSI_FOUND" />
+    </Upgrade>
+
+    <!-- Clean-cut v3.0 NSIS guard: block side-by-side install over legacy NSIS -->
+    <Property Id="LEGACY_NSIS_INSTALLED">
+      <RegistrySearch Id="FindLegacyNsis"
+                      Root="HKLM"
+                      Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\go-mapi"
+                      Name="UninstallString"
+                      Type="raw" />
+    </Property>
+    <Launch Condition="NOT LEGACY_NSIS_INSTALLED OR Installed"
+            Message="go-mapi v3.x is installed. Please uninstall go-mapi from Settings &gt; Apps before installing v4.0 (you will sign in to Gmail again afterward)." />
+
+    <!-- Enterprise opt-out properties -->
+    <Property Id="AUTOSTART" Value="1" Secure="yes" />
+    <Property Id="AUTOUPDATE" Value="1" Secure="yes" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/marcfargas/go-mapi" />
+
+    <!-- Restart Manager: only close apps registered for restart (go-mapi.exe), never Explorer/Office -->
+    <Property Id="MSIRMSHUTDOWN" Value="2" />
+    <util:CloseApplication Id="CloseGoMapi"
+                           Target="go-mapi.exe"
+                           CloseMessage="yes"
+                           TerminateProcess="1"
+                           RebootPrompt="no" />
+
+    <!-- Save previous default Simple MAPI client on fresh install so uninstall can restore it -->
+    <Property Id="CURRENT_MAIL_CLIENT">
+      <RegistrySearch Id="ReadCurrentMailClient"
+                      Root="HKLM"
+                      Key="SOFTWARE\Clients\Mail"
+                      Type="raw" />
+    </Property>
+    <Property Id="SAVED_PREVIOUS_MAIL_CLIENT">
+      <RegistrySearch Id="ReadSavedMailClient"
+                      Root="HKLM"
+                      Key="SOFTWARE\go-mapi"
+                      Name="PreviousMailClient"
+                      Type="raw" />
+    </Property>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="go-mapi">
+        <Directory Id="INTERCEPTOR_ROOT" Name="interceptor">
+          <Directory Id="INTERCEPTOR_VER" Name="$(var.ProductVersion)">
+            <Directory Id="INTERCEPTOR_AMD64" Name="AMD64" />
+            <Directory Id="INTERCEPTOR_X86" Name="x86" />
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="go-mapi" />
+    </StandardDirectory>
+
+    <Feature Id="ProductFeature" Title="go-mapi" Level="1" AllowAbsent="no">
+      <ComponentGroupRef Id="AppComponents" />
       <ComponentGroupRef Id="InterceptorComponents" />
-      <ComponentGroupRef Id="ResidentServiceComponents" />
-      <ComponentGroupRef Id="SystemHealthComponents" />
+      <ComponentGroupRef Id="RegistryComponents" />
+      <ComponentGroupRef Id="ShortcutComponents" />
     </Feature>
 
-    <?include MachinePackage.wxi ?>
+    <ComponentGroup Id="AppComponents" Directory="INSTALLFOLDER">
+      <Component Id="GoMapiExe" Guid="9B2C9C43-6F6E-4D0C-A1A8-77030F0C2E61">
+        <File Id="GoMapiExeFile" Source="$(var.SourceAppExe)" Name="go-mapi.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Versioned DLL folders prevent file-in-use collisions on upgrade -->
+    <ComponentGroup Id="InterceptorComponents">
+      <Component Id="InterceptorX64" Directory="INTERCEPTOR_AMD64" Guid="C7B37C81-2A77-46D4-A77B-898A1A30E521">
+        <File Id="GoMapiDllX64" Source="$(var.SourceX64)" Name="go-mapi.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="InterceptorX86" Directory="INTERCEPTOR_X86" Guid="5D4E6D02-4982-47A2-82FA-147FA218218A">
+        <File Id="GoMapiDllX86" Source="$(var.SourceX86)" Name="go-mapi.dll" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="RegistryComponents" Directory="INSTALLFOLDER">
+      <Component Id="InstallMetadata" Guid="B85E45F6-6A7B-4C84-9E71-0D887195AF10">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\go-mapi">
+          <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+          <RegistryValue Name="Version" Type="string" Value="$(var.ProductVersion)" />
+        </RegistryKey>
+      </Component>
+
+      <Component Id="SavePreviousMailClient" Guid="3A189937-C45A-4B61-A53B-084D0C41E920"
+                 Condition="NOT Installed AND CURRENT_MAIL_CLIENT AND CURRENT_MAIL_CLIENT &lt;&gt; &quot;go-mapi&quot;">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\go-mapi">
+          <RegistryValue Name="PreviousMailClient" Type="string" Value="[CURRENT_MAIL_CLIENT]" KeyPath="yes" />
+        </RegistryKey>
+      </Component>
+
+      <Component Id="MapiRegistration" Guid="0A4C7245-64E0-430A-9DF5-8D11428D29D7">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Clients\Mail">
+          <RegistryValue Type="string" Value="go-mapi" />
+        </RegistryKey>
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Clients\Mail\go-mapi">
+          <RegistryValue Type="string" Value="go-mapi" />
+          <RegistryValue Name="DLLPath" Type="expandable"
+                         Value="[INSTALLFOLDER]interceptor\$(var.ProductVersion)\%PROCESSOR_ARCHITECTURE%\go-mapi.dll"
+                         KeyPath="yes" />
+          <RegistryValue Name="DLLPathEx" Type="expandable"
+                         Value="[INSTALLFOLDER]interceptor\$(var.ProductVersion)\%PROCESSOR_ARCHITECTURE%\go-mapi.dll" />
+          <RegistryValue Name="MSIInstallOnWTS" Type="integer" Value="1" />
+        </RegistryKey>
+      </Component>
+
+      <Component Id="AutostartRegistration" Guid="6F7B8A9C-3D2E-4F1A-B0C9-8E7D6C5B4A31"
+                 Condition="AUTOSTART &lt;&gt; &quot;0&quot;">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Run">
+          <RegistryValue Name="go-mapi" Type="string" Value="&quot;[INSTALLFOLDER]go-mapi.exe&quot; --startup" KeyPath="yes" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="ShortcutComponents" Directory="ApplicationProgramsFolder">
+      <Component Id="StartMenuShortcut" Guid="E1C0E2C3-93E2-4A43-9F7E-2D24A0B14622">
+        <Shortcut Id="GoMapiStartMenuShortcut"
+                  Name="go-mapi"
+                  Description="go-mapi — Windows Simple MAPI to Gmail bridge"
+                  Target="[INSTALLFOLDER]go-mapi.exe"
+                  WorkingDirectory="INSTALLFOLDER">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="go-mapi.desktop" />
+        </Shortcut>
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\go-mapi" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Declarative SYSTEM Scheduled Task for automated updates via WixQuietExec -->
+    <SetProperty Id="CreateAutoUpdateTask"
+                 Value="&quot;[System64Folder]schtasks.exe&quot; /Create /TN &quot;go-mapi Auto Update&quot; /RU SYSTEM /SC DAILY /ST 03:00 /RL HIGHEST /F /TR &quot;\&quot;[INSTALLFOLDER]go-mapi.exe\&quot; --update-check-silent&quot;"
+                 Before="CreateAutoUpdateTask"
+                 Sequence="execute" />
+    <CustomAction Id="CreateAutoUpdateTask"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+
+    <SetProperty Id="DeleteAutoUpdateTask"
+                 Value="&quot;[System64Folder]schtasks.exe&quot; /Delete /TN &quot;go-mapi Auto Update&quot; /F"
+                 Before="DeleteAutoUpdateTask"
+                 Sequence="execute" />
+    <CustomAction Id="DeleteAutoUpdateTask"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+
+    <!-- Restore previous default Simple MAPI client on full uninstall -->
+    <SetProperty Id="RestorePreviousMailClient"
+                 Value="&quot;[System64Folder]reg.exe&quot; add &quot;HKLM\SOFTWARE\Clients\Mail&quot; /ve /t REG_SZ /d &quot;[SAVED_PREVIOUS_MAIL_CLIENT]&quot; /f"
+                 Before="RestorePreviousMailClient"
+                 Sequence="execute" />
+    <CustomAction Id="RestorePreviousMailClient"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="CreateAutoUpdateTask" After="InstallFiles"
+              Condition="NOT REMOVE AND AUTOUPDATE &lt;&gt; &quot;0&quot;" />
+      <Custom Action="DeleteAutoUpdateTask" Before="RemoveFiles"
+              Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RestorePreviousMailClient" After="RemoveRegistryValues"
+              Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND SAVED_PREVIOUS_MAIL_CLIENT" />
+    </InstallExecuteSequence>
   </Package>
 </Wix>

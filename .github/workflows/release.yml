@@ -1,317 +1,155 @@
-name: Stage unified release
+name: Release
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
-      system_tag:
-        description: 'Published System tag to reuse; blank builds a new System at this release version'
+      tag:
+        description: "Release tag to build and draft (e.g. v4.0.0)"
+        required: true
         type: string
-        default: ''
-      system_manifest_sha256:
-        description: 'SHA256 of that published release.json; required with system_tag'
-        type: string
-        default: ''
+      prerelease:
+        description: "Mark GitHub Release as prerelease"
+        required: false
+        default: false
+        type: boolean
+  release:
+    types: [published]
 
 permissions:
-  contents: read
-  actions: read
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  contents: write
 
 jobs:
-  plan:
+  build-and-draft:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      version: ${{ steps.plan.outputs.version }}
-      track: ${{ steps.plan.outputs.track }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.25' }
-      - name: Require exact-source push CI and select System
-        id: plan
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SYSTEM_TAG: ${{ inputs.system_tag }}
-          SYSTEM_MANIFEST_SHA256: ${{ inputs.system_manifest_sha256 }}
-        run: |
-          set -euo pipefail
-          test -z "${ACT:-}"
-          test '${{ github.repository }}' = marcfargas/go-mapi
-          test '${{ github.ref_type }}' = tag
-          tag='${{ github.ref_name }}'
-          version="${tag#v}"
-          test "$tag" = "v$version"
-          go run ./internal/mapi/cmd/release-track --github-output "$GITHUB_OUTPUT" -- "$version"
-          test "$(cat src/app/VERSION)" = "$version"
-          test "$(git rev-parse HEAD)" = '${{ github.sha }}'
-          git fetch --no-tags origin "refs/tags/$tag"
-          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = '${{ github.sha }}'
-          if [ -n "$SYSTEM_TAG" ]; then
-            [[ "$SYSTEM_TAG" =~ ^(system-)?v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|nightly)\.[1-9][0-9]*)?$ ]]
-            [[ "$SYSTEM_MANIFEST_SHA256" =~ ^[a-f0-9]{64}$ ]]
-          else
-            test -z "$SYSTEM_MANIFEST_SHA256"
-            test "$(cat src/service/VERSION)" = "$version"
-            test "$(cat src/interceptor/interceptor-version.txt)" = "$version"
-          fi
-          gh api 'repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${{ github.sha }}&status=success&per_page=100' \
-            --jq '.workflow_runs[] | select(.head_sha == "${{ github.sha }}" and .event == "push" and .conclusion == "success") | .id' > "$RUNNER_TEMP/ci-runs"
-          test -s "$RUNNER_TEMP/ci-runs"
-          if gh release view "$tag" --repo '${{ github.repository }}' >/dev/null 2>&1; then
-            echo 'Release already exists; do not replace an accepted bundle or resume by rebuilding' >&2
-            exit 1
-          fi
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
-
-  app:
-    needs: plan
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/app-release.yml
-    with:
-      version: ${{ needs.plan.outputs.version }}
-      track: ${{ needs.plan.outputs.track }}
-    secrets: inherit
-
-  machine:
-    needs: plan
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/admin-release.yml
-    with:
-      version: ${{ needs.plan.outputs.version }}
-      system_tag: ${{ inputs.system_tag }}
-      system_manifest_sha256: ${{ inputs.system_manifest_sha256 }}
-    secrets: inherit
-
-  stage:
-    needs: [plan, app, machine]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.plan.outputs.version }}
-      TRACK: ${{ needs.plan.outputs.track }}
-      SYSTEM_TAG: ${{ inputs.system_tag }}
-      SYSTEM_MANIFEST_SHA256: ${{ inputs.system_manifest_sha256 }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@v4
-        with: { name: release-app, path: release/app }
-      - uses: actions/download-artifact@v4
-        with: { name: release-machine, path: release/machine }
-      - name: Validate complete bundle and bind release notes
-        shell: bash
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin "refs/tags/v$VERSION"
-          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = '${{ github.sha }}'
-          python3 - <<'PY'
-          import hashlib, json, os, shutil
-          from pathlib import Path
-          version, tag = os.environ['VERSION'], 'v' + os.environ['VERSION']
-          source, repository = '${{ github.sha }}', '${{ github.repository }}'
-          app, machine, bundle = Path('release/app'), Path('release/machine'), Path('release/bundle')
-          def digest(path): return hashlib.sha256(path.read_bytes()).hexdigest()
-          def load(path): return json.loads(path.read_text())
-          selection = load(machine/'system-selection.json')
-          reuse = bool(os.environ['SYSTEM_TAG'])
-          assert selection['reused'] is reuse
-          assert selection['tag'] == (os.environ['SYSTEM_TAG'] if reuse else tag)
-          assert selection['manifestSha256'] == (os.environ['SYSTEM_MANIFEST_SHA256'] if reuse else None)
-          if not reuse: assert selection['version'] == version and selection['commit'] == source
-          app_names = {f'go-mapi-{version}-x64.msix', f'go-mapi-user-{version}-x64.exe', 'app-distribution.json', 'standalone-app-artifacts.json', 'signatures.json'}
-          assert {p.name for p in app.iterdir()} == app_names
-          distribution, signatures, build = (load(app/n) for n in ('app-distribution.json','signatures.json','standalone-app-artifacts.json'))
-          assert distribution['version'] == version and distribution['provenance']['commit'] == source
-          expected_app = {'msix':f'go-mapi-{version}-x64.msix','standalone':f'go-mapi-user-{version}-x64.exe'}
-          for key,filename in expected_app.items():
-              assert distribution[key]['file'] == filename
-              assert distribution[key]['sha256'] == digest(app/distribution[key]['file'])
-          assert build['source']['commit'] == source and build['version'] == version and build.get('distribution','standalone') == 'standalone'
-          assert signatures['commit'] == source and signatures['sourceRef'] == 'refs/tags/' + tag
-          assert str(signatures['runId']) == '${{ github.run_id }}' and str(signatures['runAttempt']) == '${{ github.run_attempt }}'
-          azure = {'endpoint':'https://weu.codesigning.azure.net/','account':'lachispa','certificateProfile':'lachispa'}
-          assert signatures['azure'] == azure and signatures['validationTrust'] == 'windows-default' and signatures['testTrust'] is None
-          signed = {s['file']:s for s in signatures['signatures']}
-          assert len(signed) == 3 and all(s['status'] == 'Valid' and s['signerSubject'] and s['signerThumbprint'] and s['timestampThumbprint'] for s in signed.values())
-          for name in (f'go-mapi-{version}-x64.msix',f'go-mapi-user-{version}-x64.exe'): assert signed[name]['sha256'] == digest(app/name)
-          skus = ['suite'] if reuse else ['system','suite']
-          machine_names = {'machine-app-artifacts.json','system-selection.json'}
-          if reuse: machine_names.add('reused-system.json')
-          records = {}
-          for sku in skus:
-              asset, manifest_name = f'go-mapi-{sku}-{version}-x64.msi', f'go-mapi-{sku}-{version}.manifest.json'
-              proof_name, target_name = f'{sku}-{version}.validation.json', f'{sku}-targets.json'
-              machine_names |= {asset,manifest_name,proof_name,target_name}
-              proof, inputs, target = (load(machine/n) for n in (proof_name,manifest_name,target_name))
-              assert proof['publishable'] is True and proof['sku'] == sku and proof['packageRelease'] == version
-              assert proof['repository'] == repository and proof['commit'] == source and proof['sourceRef'] == 'refs/tags/' + tag and proof['tag'] == tag
-              assert str(proof['runId']) == '${{ github.run_id }}' and str(proof['runAttempt']) == '${{ github.run_attempt }}'
-              assert proof['signedInputManifest'] == {'file':manifest_name,'sha256':digest(machine/manifest_name)}
-              assert inputs['sku'] == sku and inputs['commit'] == source and inputs['packageRelease'] == version
-              assert proof['msi'] == {'signed':True,'size':(machine/asset).stat().st_size,'sha256':digest(machine/asset)}
-              assert target['sku'] == sku and target['artifact'] == {'url':f'https://github.com/{repository}/releases/download/{tag}/{asset}','size':proof['msi']['size'],'sha256':proof['msi']['sha256']}
-              assert proof['targets']['sha256'] == digest(machine/target_name)
-              assert proof['azure'] == azure and proof['testTrust'] is None and proof['validationTrust'] == 'windows-default'
-              assert len(proof['signatures']) == (5 if sku == 'suite' else 4)
-              assert all(s['status'] == 'Valid' and s['signerSubject'] and s['signerThumbprint'] and s['timestampThumbprint'] for s in proof['signatures'])
-              assert proof['systemPackage'] == selection
-              for component in ('service','interceptor'): assert proof['componentSources'][component]['commit'] == selection['commit']
-              if sku == 'suite':
-                  assert proof['appBuildManifest'] == {'file':'machine-app-artifacts.json','sha256':digest(machine/'machine-app-artifacts.json')}
-                  assert inputs['appBuild']['sha256'] == digest(machine/'machine-app-artifacts.json')
-                  machine_build = load(machine/'machine-app-artifacts.json')
-                  assert machine_build['source']['commit'] == source and machine_build['version'] == version and machine_build['distribution'] == 'machine'
-              records[sku] = (proof,inputs)
-          assert {p.name for p in machine.iterdir()} == machine_names
-          def artifact(root,name):
-              return {'file':name,'size':(root/name).stat().st_size,'sha256':digest(root/name)}
-          def package(proof):
-              return {**{key:proof[key] for key in ('productCode','productVersion','upgradeCode','sequence')},'artifact':artifact(machine,proof['assetName'])}
-          if reuse:
-              system = load(machine/'reused-system.json')
-              assert system['reused'] is False and system['manifestSha256'] is None
-              assert all(system[key] == selection[key] for key in ('version','tag','commit'))
-              system.update(reused=True,manifestSha256=selection['manifestSha256'])
-          else:
-              proof,inputs = records['system']
-              components = []
-              for component in inputs['components']:
-                  hashes = {entry['filename']:entry for entry in proof['peHashes'] if entry['component'] == component['component']}
-                  artifacts = []
-                  for entry in component['artifacts']:
-                      assert hashes[entry['filename']]['signedSha256'] == entry['sha256']
-                      artifacts.append({**entry,'unsignedSha256':hashes[entry['filename']]['unsignedSha256']})
-                  component_source = proof['componentSources'][component['component']]
-                  components.append({'component':component['component'],'version':component['version'],'source':{key:component_source[key] for key in ('commit','buildId')},'artifacts':artifacts})
-              system = {**selection,**package(proof),'runId':proof['runId'],'runAttempt':proof['runAttempt'],'derivative':proof['derivative'],'components':components}
-          assert system['artifact']['file'] == f"go-mapi-system-{system['version']}-x64.msi"
-          assert system['derivative'] == {'kind':'production','metadataOrigin':'https://go-mapi.app','artifactOrigin':f'https://github.com/{repository}/releases/download/','checkIntervalSeconds':21600}
-          suite_proof,suite_inputs = records['suite']
-          suite_components = {entry['component']:entry for entry in suite_inputs['components']}
-          assert set(suite_components) == {'service','interceptor','app'}
-          assert {entry['component'] for entry in system['components']} == {'service','interceptor'}
-          assert len(system['components']) == 2
-          for component in system['components']:
-              assert component['version'] == system['version']
-              expected = [('x64','go-mapi-service.exe')] if component['component'] == 'service' else [('x86','go-mapi-x86.dll'),('x64','go-mapi-x64.dll')]
-              assert sorted((entry['architecture'],entry['filename']) for entry in component['artifacts']) == sorted(expected)
-              assert component['source']['buildId'] == f"{system['runId']}.{system['runAttempt']}:{component['component']}"
-              actual = suite_components[component['component']]
-              assert actual['version'] == component['version']
-              assert actual['artifacts'] == [{key:value for key,value in entry.items() if key != 'unsignedSha256'} for entry in component['artifacts']]
-              assert component['source']['commit'] == system['commit']
-              assert component['source'] == {key:suite_proof['componentSources'][component['component']][key] for key in ('commit','buildId')}
-          suite_app = suite_components['app']
-          assert suite_app['version'] == version and suite_app['distribution'] == 'machine' and len(suite_app['artifacts']) == 1
-          assert suite_app['artifacts'][0]['sha256'] == suite_proof['componentSources']['app']['signedSha256']
-          release = {'schema':'go-mapi-release-v1','repository':repository,'version':version,'tag':tag,'commit':source,'runId':'${{ github.run_id }}','runAttempt':'${{ github.run_attempt }}',
-              'signing':{'azure':azure,'validationTrust':'windows-default'},
-              'app':{'artifacts':{key:artifact(app,distribution[key]['file']) for key in ('msix','standalone')},'exeSha256':signed['go-mapi.exe']['sha256']},
-              'system':system,'suite':{**package(suite_proof),'app':{'version':version,'sha256':suite_app['artifacts'][0]['sha256']}}}
-          bundle.mkdir()
-          for root in (app,machine):
-              for path in root.iterdir():
-                  if path.suffix not in ('.msi','.msix','.exe'): continue
-                  destination = bundle/path.name
-                  assert not destination.exists(), 'Duplicate release asset name'
-                  shutil.copyfile(path,destination)
-          (bundle/'release.json').write_text(json.dumps(release,indent=2)+'\n')
-          system_asset = f"go-mapi-system-{selection['version']}-x64.msi"
-          notes = f"App {version} (per user) and Suite {version} (machine controlled). Suite contains System {selection['version']}.\n\nSystem: https://github.com/{repository}/releases/download/{selection['tag']}/{system_asset}\n\n"
-          notes += 'Draft for acceptance of these exact bytes before publication. release.json records package hashes and provenance; live automatic-update metadata remains unpublished.\n'
-          Path(os.environ['RUNNER_TEMP'],'release-notes.txt').write_text(notes)
-          PY
-      - name: Stage one complete draft
-        shell: bash
-        run: |
-          set -euo pipefail
-          flags=(--draft --latest=false)
-          if [ "$TRACK" = development ]; then flags+=(--prerelease); fi
-          gh release create "v$VERSION" release/bundle/* --repo '${{ github.repository }}' --verify-tag "${flags[@]}" --title "go-mapi $VERSION" --notes-file "$RUNNER_TEMP/release-notes.txt"
-      - name: Verify downloaded draft bytes
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh release download "v$VERSION" --repo '${{ github.repository }}' --dir "$RUNNER_TEMP/downloaded"
-          test "$(find release/bundle -type f | wc -l)" = "$(find "$RUNNER_TEMP/downloaded" -type f | wc -l)"
-          for path in release/bundle/*; do cmp "$path" "$RUNNER_TEMP/downloaded/${path##*/}"; done
-
-  submit-stable-channels:
-    if: github.event_name == 'release' && !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v')
     runs-on: windows-latest
-    timeout-minutes: 20
-    environment: user-component-release
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ github.event.release.tag_name }}
     steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-go@v5
-        with: { go-version: '1.25' }
-      - name: Verify accepted public stable bytes
-        id: accepted
+      - name: Validate tag
+        id: meta
         shell: pwsh
         run: |
-          if ($env:ACT) { throw 'Channel publication requires hosted infrastructure' }
-          $version = $env:RELEASE_TAG.Substring(1)
-          $track = go run ./internal/mapi/cmd/release-track -- $version
-          if ($LASTEXITCODE -ne 0 -or $track -cnotcontains 'track=stable') { throw 'Only canonical stable versions enter external channels' }
-          $published = gh api "repos/${{ github.repository }}/releases/tags/$env:RELEASE_TAG" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $published.draft -or $published.prerelease -or $published.tag_name -cne $env:RELEASE_TAG) { throw 'Release is not public stable' }
-          gh release download $env:RELEASE_TAG --repo '${{ github.repository }}' --dir release/accepted
-          if ($LASTEXITCODE -ne 0) { throw 'Published assets unavailable' }
-          $root = 'release/accepted'
-          $manifest = Get-Content "$root/release.json" -Raw | ConvertFrom-Json
-          if ($manifest.schema -cne 'go-mapi-release-v1' -or $manifest.repository -cne '${{ github.repository }}' -or
-              $manifest.version -cne $version -or $manifest.commit -cne '${{ github.sha }}' -or $manifest.tag -cne $env:RELEASE_TAG -or
-              $manifest.signing.azure.endpoint -cne 'https://weu.codesigning.azure.net/' -or $manifest.signing.azure.account -cne 'lachispa' -or $manifest.signing.azure.certificateProfile -cne 'lachispa' -or
-              $manifest.signing.validationTrust -cne 'windows-default') { throw 'Public stable source/signing provenance mismatch' }
-          $expectedNames = @("go-mapi-$version-x64.msix","go-mapi-user-$version-x64.exe","go-mapi-suite-$version-x64.msi")
-          $entries = @($manifest.app.artifacts.msix,$manifest.app.artifacts.standalone,$manifest.suite.artifact)
-          if ((@($entries.file | Sort-Object) -join ',') -cne (@($expectedNames | Sort-Object) -join ',')) { throw 'Public stable package names differ' }
-          foreach ($entry in $entries) {
-            if ($entry.file -cne [IO.Path]::GetFileName($entry.file)) { throw 'Expected flat package filename' }
-            $path = Join-Path $root $entry.file
-            $signature = Get-AuthenticodeSignature $path
-            if ((Get-Item $path).Length -ne $entry.size -or (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256 -or
-                $signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or -not $signature.SignerCertificate -or -not $signature.TimeStamperCertificate) { throw 'Public stable package bytes/signature mismatch' }
+          $tag = '${{ inputs.tag }}'.Trim()
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$') {
+            throw "Invalid release tag '$tag' (expected vMajor.Minor.Patch)"
           }
-          "version=$version" | Add-Content $env:GITHUB_OUTPUT
-      - name: Submit the public standalone installer to winget
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$($Matches[1])" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - uses: ./.github/actions/setup-windows
+        with:
+          go: true
+          node: true
+          native: true
+          dotnet: true
+
+      - name: Build frontend and app binary
+        env:
+          GOMAPI_OAUTH_CLIENT_ID: ${{ secrets.GOMAPI_OAUTH_CLIENT_ID }}
+          GOMAPI_OAUTH_CLIENT_SECRET: ${{ secrets.GOMAPI_OAUTH_CLIENT_SECRET }}
+        run: |
+          npm ci
+          npm run -w @marcfargas/go-mapi-app-frontend build
+          pwsh -NoProfile -File src/app/build.ps1 -Release -Version ${{ steps.meta.outputs.version }} -UseEnvironmentCredentials
+
+      - name: Build x64 and x86 interceptors
+        run: |
+          pwsh -NoProfile -File src/interceptor/build.ps1 -Arch x64 -Config Release -Version ${{ steps.meta.outputs.version }} -RunTests
+          pwsh -NoProfile -File src/interceptor/build.ps1 -Arch x86 -Config Release -Version ${{ steps.meta.outputs.version }} -RunTests
+
+      - name: Sign PE binaries (Azure Artifact Signing)
+        uses: azure/artifact-signing-action@v1
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT || 'https://weu.codesigning.azure.net/' }}
+          code-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT || 'lachispa' }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE || 'lachispa' }}
+          files-folder: .
+          files-folder-filter: |
+            src/app/build/bin/go-mapi.exe
+            src/interceptor/build-x64/bin/go-mapi.dll
+            src/interceptor/build-x86/bin/go-mapi.dll
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Build single machine-wide MSI
+        run: |
+          pwsh -NoProfile -File src/installer/msi/build.ps1 `
+            -Version ${{ steps.meta.outputs.version }} `
+            -AppExePath src/app/build/bin/go-mapi.exe `
+            -X64DllPath src/interceptor/build-x64/bin/go-mapi.dll `
+            -X86DllPath src/interceptor/build-x86/bin/go-mapi.dll `
+            -OutputDir release/msi
+
+      - name: Sign MSI (Azure Artifact Signing)
+        uses: azure/artifact-signing-action@v1
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT || 'https://weu.codesigning.azure.net/' }}
+          code-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT || 'lachispa' }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE || 'lachispa' }}
+          files-folder: release/msi
+          files-folder-filter: "*.msi"
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Generate latest.json (updates.lachispa.dev) and SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.meta.outputs.version }}'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $msiName = "go-mapi-$ver-x64.msi"
+          $msiPath = Join-Path release/msi $msiName
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $msiPath).Hash.ToLowerInvariant()
+          $size = (Get-Item -LiteralPath $msiPath).Length
+          "$hash  $msiName" | Set-Content -Encoding utf8NoBOM -LiteralPath release/msi/SHA256SUMS.txt
+          $manifest = [ordered]@{
+            schema          = 'go-mapi-update-v1'
+            version         = $ver
+            msiUrl          = "https://updates.lachispa.dev/marcfargas/go-mapi/desktop/$msiName"
+            sha256          = $hash
+            sizeBytes       = $size
+            releaseNotesUrl = "https://github.com/marcfargas/go-mapi/releases/tag/$tag"
+            publishedAt     = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM -LiteralPath release/msi/latest.json
+
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $ver = '${{ steps.meta.outputs.version }}'
+          $flags = @('--draft', '--title', "go-mapi $tag")
+          if ('${{ inputs.prerelease }}' -eq 'true') { $flags += '--prerelease' }
+          gh release create $tag `
+            "release/msi/go-mapi-$ver-x64.msi" `
+            "release/msi/latest.json" `
+            "release/msi/SHA256SUMS.txt" `
+            @flags `
+            --generate-notes
+
+  submit-winget:
+    if: github.event_name == 'release' && github.event.release.prerelease == false && github.event.release.draft == false
+    runs-on: windows-latest
+    steps:
+      - name: Submit MSI to winget (MarcFargas.go-mapi)
+        if: ${{ secrets.WINGET_TOKEN != '' }}
         shell: pwsh
         env:
-          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
-          VERSION: ${{ steps.accepted.outputs.version }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:WINGET_CREATE_GITHUB_TOKEN)) { throw 'Missing classic public_repo WingetCreate token' }
-          Invoke-WebRequest https://github.com/microsoft/winget-create/releases/download/v1.10.3.0/wingetcreate.exe -OutFile wingetcreate.exe
-          ./wingetcreate.exe update MarcFargas.go-mapi --urls "https://github.com/${{ github.repository }}/releases/download/$env:RELEASE_TAG/go-mapi-user-$env:VERSION-x64.exe" --version $env:VERSION --submit --no-open
-          if ($LASTEXITCODE -ne 0) { throw 'Winget submission failed' }
-      - name: Submit the exact accepted MSIX to Store
-        uses: microsoft/microsoft-store-apppublisher@v1.1
-        with:
-          command: publish
-          productId: ${{ vars.STORE_PRODUCT_ID }}
-          tenantId: ${{ secrets.STORE_TENANT_ID }}
-          sellerId: ${{ secrets.STORE_SELLER_ID }}
-          clientId: ${{ secrets.STORE_CLIENT_ID }}
-          clientSecret: ${{ secrets.STORE_CLIENT_SECRET }}
-          packagePath: release/accepted/go-mapi-${{ steps.accepted.outputs.version }}-x64.msix
+          $tag = '${{ github.event.release.tag_name }}'
+          $ver = $tag.TrimStart('v')
+          $url = "https://github.com/marcfargas/go-mapi/releases/download/$tag/go-mapi-$ver-x64.msi"
+          Invoke-WebRequest -Uri https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe update MarcFargas.go-mapi --version $ver --urls $url --token $env:WINGET_TOKEN --submit

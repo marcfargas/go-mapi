@@ -1,0 +1,19 @@
+<Project Sdk="WixToolset.Sdk/4.0.5">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <OutputName>$(OutputName)</OutputName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>
+      MsiProductVersion=$(MsiProductVersion);
+      ProductVersion=$(ProductVersion);
+      SourceAppExe=$(SourceAppExe);
+      SourceX64=$(SourceX64);
+      SourceX86=$(SourceX86)
+    </DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Package.wxs" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="4.0.5" />
+  </ItemGroup>
+</Project>
