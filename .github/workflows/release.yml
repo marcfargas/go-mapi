@@ -60,7 +60,7 @@ jobs:
         run: |
           npm ci
           npm run -w @marcfargas/go-mapi-app-frontend build
-          pwsh -NoProfile -File src/app/build.ps1 -Release -UseEnvironmentCredentials
+          pwsh -NoProfile -File src/app/build.ps1 -Release -UseEnvironmentCredentials -AdminReleaseMetadataURL https://updates.lachispa.dev -Aumid go-mapi.desktop
 
       - name: Build x64 and x86 interceptors
         run: |
