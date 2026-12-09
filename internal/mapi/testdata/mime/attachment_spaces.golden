@@ -1,3 +1,4 @@
+MIME-Version: 1.0
 To: bob@example.com
 Subject: With spaced attachment
 Content-Type: multipart/mixed; boundary="go_mapi_PID"

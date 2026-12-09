@@ -377,7 +377,20 @@ TEST_CASE("App presence accepts only a fresh exact marker") {
     ULARGE_INTEGER ticks{};
     ticks.LowPart = now.dwLowDateTime;
     ticks.HighPart = now.dwHighDateTime;
-    ticks.QuadPart += 10000000ULL;
+    ticks.QuadPart += 30ULL * 10000000ULL;
+    FILETIME slightSkew{};
+    slightSkew.dwLowDateTime = ticks.LowPart;
+    slightSkew.dwHighDateTime = ticks.HighPart;
+    REQUIRE(SetFileTime(h, nullptr, nullptr, &slightSkew));
+    CloseHandle(h);
+    CHECK(FsUtils::CheckAppPresenceFile(marker, now) == FsUtils::AppPresenceStatus::Available);
+
+    h = CreateFileW(marker.c_str(), FILE_WRITE_ATTRIBUTES, 0, nullptr,
+                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(h != INVALID_HANDLE_VALUE);
+    ticks.LowPart = now.dwLowDateTime;
+    ticks.HighPart = now.dwHighDateTime;
+    ticks.QuadPart += 120ULL * 10000000ULL;
     FILETIME future{};
     future.dwLowDateTime = ticks.LowPart;
     future.dwHighDateTime = ticks.HighPart;

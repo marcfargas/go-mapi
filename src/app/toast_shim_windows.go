@@ -21,6 +21,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"runtime"
 	"syscall"
 	"unsafe"
 
@@ -87,8 +88,9 @@ const guidIToastNotificationHistory = "{2331101B-4F6F-4B99-98A5-DBBA7122F9B6}"
 
 type iToastNotificationHistoryVtbl struct {
 	ole.IInspectableVtbl
-	RemoveGroup uintptr
-	Remove      uintptr // Remove(tag, group, aumid)
+	RemoveGroup       uintptr // slot 6: RemoveGroup(group)
+	RemoveGroupWithId uintptr // slot 7: RemoveGroupWithId(group, applicationId)
+	Remove            uintptr // slot 8: RemoveGroupedTagWithId(tag, group, applicationId)
 }
 
 func (v *iToastNotificationHistory) VTable() *iToastNotificationHistoryVtbl {
@@ -103,17 +105,31 @@ func (v *iToastNotificationHistory) VTable() *iToastNotificationHistoryVtbl {
 // rather than rolling our own XML builder. The COM push path is re-implemented
 // here so we can intercept the IToastNotification before it is shown and inject
 // put_Tag / put_Group.
+var (
+	combaseDLL        = syscall.NewLazyDLL("combase.dll")
+	procRoUninitialize = combaseDLL.NewProc("RoUninitialize")
+)
+
+func roUninitialize() {
+	_, _, _ = procRoUninitialize.Call()
+}
+
 func shimPushWithTagGroup(aumid string, n toast.Notification, tag, group string) error {
 	xml, err := buildToastXML(n)
 	if err != nil {
 		return fmt.Errorf("toast shim: build xml: %w", err)
 	}
 
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
 	// Initialize WinRT (idempotent; S_FALSE = already initialized is acceptable).
 	if err := ole.RoInitialize(1); err != nil {
 		if oleErr, ok := err.(*ole.OleError); ok && oleErr.Code() != 0x00000001 {
 			return fmt.Errorf("toast shim: RoInitialize: %w", err)
 		}
+	} else {
+		defer roUninitialize()
 	}
 
 	// Load the XML document.
@@ -155,10 +171,15 @@ func shimPushWithTagGroup(aumid string, n toast.Notification, tag, group string)
 // ToastNotificationHistory.Remove(tag, group, aumid).
 // NOTIF-05: called after MarkProcessed/Delete to prevent stale toasts.
 func shimClearToast(aumid, tag, group string) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
 	if err := ole.RoInitialize(1); err != nil {
 		if oleErr, ok := err.(*ole.OleError); ok && oleErr.Code() != 0x00000001 {
 			return fmt.Errorf("toast shim clear: RoInitialize: %w", err)
 		}
+	} else {
+		defer roUninitialize()
 	}
 
 	// Get IToastNotificationManagerStatics2 factory.
@@ -448,7 +469,7 @@ func createToastNotifierForAumid(aumid string) (*ole.IUnknown, error) {
 	var managerPtr *ole.IUnknown
 	hr, _, _ := syscall.SyscallN(
 		s5.VTable().GetDefault,
-		0,                                    // static: no this
+		uintptr(unsafe.Pointer(s5)),          // this (WinRT static interfaces are COM objects)
 		uintptr(unsafe.Pointer(&managerPtr)), // out: ToastNotificationManagerForUser
 	)
 	if hr != 0 {

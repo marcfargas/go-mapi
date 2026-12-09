@@ -147,7 +147,7 @@ func (a *App) runTrayManualUpdateCheck(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	err := a.CheckForUpdatesNow(ctx)
+	err := a.CheckForUpdatesNow()
 	// Always signal the tray refresh, even on failure: LastCheckedAt
 	// advances inside CheckNow so the "Last checked" row should update.
 	a.signalTrayRefresh()

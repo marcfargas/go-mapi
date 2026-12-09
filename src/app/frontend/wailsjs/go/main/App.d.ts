@@ -4,7 +4,7 @@ import {context} from '../models';
 import {main} from '../models';
 import {mapi} from '../models';
 
-export function CheckForUpdatesNow(arg1:context.Context):Promise<void>;
+export function CheckForUpdatesNow():Promise<void>;
 
 export function OpenUpdateAction():Promise<void>;
 

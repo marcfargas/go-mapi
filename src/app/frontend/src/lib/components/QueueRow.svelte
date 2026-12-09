@@ -22,18 +22,24 @@
     onDismiss: (id: string) => void;
   } = $props();
 
-  // Access typed message fields — message may be undefined for partial items.
-  // The local MailMessage interface in queue.ts includes a `from` field.
-  const msg = $derived(item.message as (typeof item.message & {
-    from?: { name?: string; address?: string };
-    attachments?: { filename?: string }[];
-  }) | undefined);
+  const msg = $derived(item.message);
 
-  const sender = $derived(
-    msg?.from?.name ||
-    msg?.from?.address ||
-    '(unknown sender)',
-  );
+  const sender = $derived.by(() => {
+    const to = msg?.recipients?.to;
+    if (to && to.length > 0) {
+      const first = to[0].name || to[0].address;
+      if (first) {
+        return to.length > 1 ? `To: ${first} (+${to.length - 1})` : `To: ${first}`;
+      }
+    }
+    if (msg?.from?.name || msg?.from?.address) {
+      return msg.from.name || msg.from.address;
+    }
+    if (msg?.originApp) {
+      return msg.originApp;
+    }
+    return '(no recipient)';
+  });
   const subject = $derived(msg?.subject || '(no subject)');
   const attachCount = $derived(msg?.attachments?.length ?? 0);
   const tsDisplay = $derived(formatTs(msg?.timestamp));
@@ -100,7 +106,7 @@
   .queue-row {
     position: relative;
     display: grid;
-    grid-template-columns: 1fr 2fr auto auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto auto;
     gap: var(--space-md);
     align-items: center;
     padding: var(--space-sm) var(--space-md);
@@ -108,6 +114,22 @@
     background: var(--c-surface);
     transition: background-color 150ms ease-in, opacity 300ms ease-out;
     list-style: none;
+  }
+
+  @media (max-width: 560px) {
+    .queue-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 4px var(--space-sm);
+    }
+
+    .queue-row .subject {
+      grid-column: 1 / -1;
+    }
+
+    .queue-row .actions {
+      grid-column: 1 / -1;
+      justify-self: end;
+    }
   }
 
   .queue-row:hover:not(.queue-row--flash):not(.queue-row--error) {

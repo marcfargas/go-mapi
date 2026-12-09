@@ -6,7 +6,9 @@
 #include <windows.h>
 #include <psapi.h>
 #include <cstdint>
+#include <cctype>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #ifndef GO_MAPI_VERSION
@@ -47,6 +49,14 @@ static bool CopyAttachmentsForStem(MailMessage& msg, const std::wstring& stem) {
         return false;
     }
 
+    auto toLowerAscii = [](const std::string& s) {
+        std::string lower = s;
+        for (char& ch : lower) {
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        }
+        return lower;
+    };
+    std::unordered_set<std::string> usedStageNames;
     std::vector<std::wstring> landed;  // for rollback on partial failure
     for (auto it = msg.attachments.begin(); it != msg.attachments.end();) {
         auto& att = *it;
@@ -70,9 +80,26 @@ static bool CopyAttachmentsForStem(MailMessage& msg, const std::wstring& stem) {
             return false;
         }
 
+        // Disambiguate colliding basenames (case-insensitive on NTFS) on disk
+        // while preserving the original display filename in att.filename.
+        std::string stageName = basename;
+        if (!usedStageNames.insert(toLowerAscii(stageName)).second) {
+            const size_t dot = basename.find_last_of('.');
+            const bool hasExt = (dot != std::string::npos && dot > 0);
+            const std::string namePart = hasExt ? basename.substr(0, dot) : basename;
+            const std::string extPart = hasExt ? basename.substr(dot) : "";
+            for (int n = 2; n < 10000; ++n) {
+                std::string candidate = namePart + " (" + std::to_string(n) + ")" + extPart;
+                if (usedStageNames.insert(toLowerAscii(candidate)).second) {
+                    stageName = std::move(candidate);
+                    break;
+                }
+            }
+        }
+
         std::wstring newPath;
         uint32_t newSize = 0;
-        if (!FsUtils::CopyFileToDir(att.path, attachDir, basename,
+        if (!FsUtils::CopyFileToDir(att.path, attachDir, stageName,
                                     newPath, newSize)) {
             // Roll back any files we already copied this message to keep the
             // queue clean — half-a-message would be worse than nothing.
@@ -179,7 +206,10 @@ std::string MapiImpl::GetOriginApplicationName() {
 
         // Convert to UTF-8
         int size_needed = WideCharToMultiByte(CP_UTF8, 0, filename, -1, NULL, 0, NULL, NULL);
-        std::string result(size_needed - 1, 0);
+        if (size_needed <= 1) {
+            return "unknown.exe";
+        }
+        std::string result(static_cast<size_t>(size_needed - 1), 0);
         WideCharToMultiByte(CP_UTF8, 0, filename, -1, &result[0], size_needed, NULL, NULL);
         return result;
     }

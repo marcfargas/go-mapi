@@ -1,3 +1,4 @@
+MIME-Version: 1.0
 To: security@example.com
 Subject: Boundary collision
 Content-Type: text/plain; charset=UTF-8

@@ -1,7 +1,6 @@
 #include <windows.h>
 #include "mapi_impl.h"
 #include "mapi_types.h"
-#include "fs_utils.h"
 
 // Forward exports - these will be called through the .def file
 extern "C" {
@@ -66,8 +65,9 @@ ULONG STDAPICALLTYPE MAPISendDocuments(
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {
     switch (ul_reason_for_call) {
     case DLL_PROCESS_ATTACH:
-        // Initialize on DLL load
-        go_mapi::FsUtils::EnsureOutputDirectory();
+        // Never perform Shell32/filesystem I/O inside DllMain (loader lock).
+        // Queue directories are created lazily when a MAPI entry point runs.
+        DisableThreadLibraryCalls(hModule);
         break;
     case DLL_PROCESS_DETACH:
         // Cleanup on DLL unload

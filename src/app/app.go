@@ -619,13 +619,20 @@ func (a *App) CreateDraftForID(id string) error {
 		logInfo("CreateDraftForID: id %s no longer in queue", safeIDPrefix(id))
 		return nil
 	}
+	if a.automode != nil {
+		if !a.automode.tryAcquire(id) {
+			logInfo("CreateDraftForID: id %s already in flight", safeIDPrefix(id))
+			return nil
+		}
+		defer a.automode.release(id)
+	}
 
 	ctx, cancel := context.WithTimeout(a.shutdownCtx, 30*time.Second)
 	defer cancel()
 
 	callErr := a.MakeAuthenticatedGmailCall(ctx, func(token string) (int, error) {
 		gc := mapi.NewGmailClientWithBase(token, gmailBaseURLOverride)
-		_, err := gc.CreateDraft(target.Message)
+		_, err := gc.CreateDraftContext(ctx, target.Message)
 		if err != nil {
 			if err.Error() == "token expired" {
 				return 401, err
@@ -797,14 +804,15 @@ func (a *App) GetUpdateState() UpdateState {
 }
 
 // CheckForUpdatesNow forces an immediate update check, bypassing the
-// 24h cadence gate. Exposed as the D-06 manual "Check for updates now"
-// action for tray/frontend consumers. Returns the fetch error to the
-// caller for logging; on failure, the prior cached state is preserved
-// (D-04 silent-failure invariant — transient outages must not wipe a
-// previously-detected update).
-func (a *App) CheckForUpdatesNow(ctx context.Context) error {
+// 24h cadence gate. Exposed as a zero-arg Wails binding (#25) for frontend
+// and tray consumers. On failure, the prior cached state is preserved.
+func (a *App) CheckForUpdatesNow() error {
 	if a.updates == nil {
 		return errors.New("updates: service not initialised")
+	}
+	ctx := a.shutdownCtx
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	// Always run through the full manual-check path so LastUpdateCheck
 	// is persisted and the state-change emitter fires.
@@ -1004,11 +1012,9 @@ func (a *App) persistLastUpdateCheck(ts string) error {
 	defer a.updateWriteMu.Unlock()
 
 	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
 	a.settings.LastUpdateCheck = ts
-	snapshot := a.settings
-	a.settingsMu.Unlock()
-
-	return saveSettings(snapshot)
+	return saveSettings(a.settings)
 }
 
 // startUpdateScheduler keeps availability fetches on their 24-hour cadence
