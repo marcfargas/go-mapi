@@ -4,9 +4,6 @@ import (
 	"context"
 	"embed"
 	"os"
-	"strings"
-
-	"github.com/marcfargas/go-mapi/internal/mapi"
 
 	"github.com/pkg/browser"
 	"github.com/wailsapp/wails/v2"
@@ -30,11 +27,20 @@ var RequiredInterceptorMin = "4.0.0"
 var RequiredInterceptorMax = ""
 
 func main() {
-	if isMachineStartup(os.Args[1:]) {
-		if AppDistribution != "machine" {
-			println("Error: machine startup requires the machine-distributed app")
+	if len(os.Args) == 2 && os.Args[1] == "--update-check-silent" {
+		if err := runSilentAutoUpdate(context.Background()); err != nil {
+			logError("%v", err)
+			println("Error:", err.Error())
 			os.Exit(1)
 		}
+		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--startup" {
+		settings := loadSettings()
+		if !allowMachineStartup(settings) {
+			return
+		}
+	} else if isMachineStartup(os.Args[1:]) {
 		settings := loadSettings()
 		if !allowMachineStartup(settings) {
 			// A user opt-out (or unreadable settings) must be honored before
@@ -62,36 +68,6 @@ func main() {
 			os.Exit(1)
 		}
 		return
-	}
-	if len(os.Args) == 2 && os.Args[1] == "--handoff-from-store" {
-		if err := runStoreToStandaloneHandoff(context.Background()); err != nil {
-			println("Error:", err.Error())
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) == 2 && strings.HasPrefix(os.Args[1], "--configure-autostart=") {
-		enabledText := strings.TrimPrefix(os.Args[1], "--configure-autostart=")
-		if enabledText != "true" && enabledText != "false" {
-			println("Error: --configure-autostart must be true or false")
-			os.Exit(1)
-		}
-		if err := configureAutostartFromInstaller(context.Background(), enabledText == "true"); err != nil {
-			println("Error:", err.Error())
-			os.Exit(1)
-		}
-		return
-	}
-	if AppDistribution == "machine" {
-		open, err := mapi.MachineAdmissionOpen(context.Background())
-		if err != nil || !open {
-			logInfo("machine suite admission closed; startup deferred")
-			return
-		}
-	}
-	if err := prepareStoreTargetHandoff(context.Background()); err != nil {
-		println("Error:", err.Error())
-		os.Exit(1)
 	}
 
 	raised, siErr := acquireSingleInstance()

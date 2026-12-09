@@ -105,12 +105,13 @@
 
   // Collect all unsub functions for cleanup
   const unsubs: Array<() => void> = [];
+  let destroyed = false;
 
   onMount(async () => {
     // Fetch initial state in parallel.
     const [initialAuth, initialQueue, initialSettings, initialPaused, initialUpdate, initialHealth, initialAdminInstall, initialStartup] =
       await Promise.all([
-        fetchAuthStatus(),
+        fetchAuthStatus().catch(() => ({ authenticated: false })),
         fetchQueue().catch((e) => { errorMsg = (e as Error).message; return []; }),
         fetchSettingsState().catch(() => ({
           settings: { mode: '', autostart_enabled: true, default_apps_prompted: false, update_checks_enabled: true },
@@ -140,10 +141,13 @@
     startupState = initialStartup as StartupState | null;
     if (!startupState) startupReadError = 'Windows startup state could not be read.';
 
+    if (destroyed) return;
+
     // Subscribe to queue updates — prune stale state entries on each update.
     unsubs.push(subscribeQueue(
       (next) => {
         queue = next;
+        errorMsg = null;
         // Reassign Maps/Sets to guarantee Svelte 5 detects the change when pruning.
         const ids = new Set(next.map((e) => e.id));
         const nextErrors = new Map(autoDraftErrors);
@@ -237,6 +241,7 @@
   });
 
   onDestroy(() => {
+    destroyed = true;
     for (const u of unsubs) u();
   });
 
@@ -528,14 +533,21 @@
   <ReAuthBanner onRestore={handleReAuthClick} />
 {/if}
 
-{#if auth.authenticated && !settingsIssue}
+{#if auth.authenticated}
   <SignedInHeader
     email={auth.email ?? ''}
     name={auth.name ?? ''}
     onSignOut={handleSignOutClick}
     {mode}
     onModeChange={handleModeChange}
+    onOpenUpdates={updateState ? handleOpenUpdatePanel : undefined}
   />
+{/if}
+
+{#if paused}
+  <section class="component-health" role="status" aria-label="Queue paused">
+    <p>Auto-draft watching is paused. Resume from the tray menu when ready.</p>
+  </section>
 {/if}
 
 <main>

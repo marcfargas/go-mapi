@@ -2,6 +2,7 @@ package mapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -11,11 +12,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const (
-	GmailAPIBase = "https://www.googleapis.com/gmail/v1/users/me"
-	MaxFileSize  = 25 * 1024 * 1024 // 25MB Gmail limit
+	GmailAPIBase       = "https://www.googleapis.com/gmail/v1/users/me"
+	GmailUploadAPIBase = "https://www.googleapis.com/upload/gmail/v1/users/me"
+	MaxFileSize        = 25 * 1024 * 1024 // 25MB Gmail total attachment limit
+	directUploadCutoff = 2 * 1024 * 1024  // Use /upload/gmail/v1/...?uploadType=media above 2MB to avoid double-base64
 )
 
 // GmailClient handles Gmail API operations
@@ -41,7 +45,7 @@ func NewGmailClientWithBase(token, baseURL string) *GmailClient {
 		baseURL = GmailAPIBase
 	}
 	return &GmailClient{
-		httpClient: &http.Client{},
+		httpClient: &http.Client{Timeout: 60 * time.Second},
 		token:      token,
 		baseURL:    baseURL,
 	}
@@ -55,31 +59,49 @@ type DraftResponse struct {
 // CreateDraft creates a Gmail draft from a MailMessage, including attachments.
 // Builds the full MIME message locally (one API call, no round-trips).
 func (gc *GmailClient) CreateDraft(msg *MailMessage) (string, error) {
+	return gc.CreateDraftContext(context.Background(), msg)
+}
+
+// CreateDraftContext creates a Gmail draft honoring ctx cancellation/deadlines.
+// For large payloads against the production Gmail API, it uses the media upload
+// endpoint (/upload/gmail/v1/users/me/drafts?uploadType=media) to avoid
+// double-base64 expansion and the JSON endpoint's smaller payload cap.
+func (gc *GmailClient) CreateDraftContext(ctx context.Context, msg *MailMessage) (string, error) {
 	// Build full MIME message with attachments
 	mimeMsg, err := BuildFullMIME(msg)
 	if err != nil {
 		return "", fmt.Errorf("failed to build MIME message: %w", err)
 	}
 
-	encodedMsg := Base64URLEncode(mimeMsg)
+	var req *http.Request
+	if len(mimeMsg) > directUploadCutoff && gc.baseURL == GmailAPIBase {
+		url := fmt.Sprintf("%s/drafts?uploadType=media", GmailUploadAPIBase)
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(mimeMsg))
+		if err != nil {
+			return "", fmt.Errorf("failed to create request: %w", err)
+		}
+		req.Header.Set("Content-Type", "message/rfc822")
+	} else {
+		encodedMsg := Base64URLEncode(mimeMsg)
 
-	body := map[string]interface{}{
-		"message": map[string]interface{}{
-			"raw": encodedMsg,
-		},
-	}
-	bodyJSON, err := json.Marshal(body)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal request: %w", err)
-	}
+		body := map[string]interface{}{
+			"message": map[string]interface{}{
+				"raw": encodedMsg,
+			},
+		}
+		bodyJSON, err := json.Marshal(body)
+		if err != nil {
+			return "", fmt.Errorf("failed to marshal request: %w", err)
+		}
 
-	url := fmt.Sprintf("%s/drafts", gc.baseURL)
-	req, err := http.NewRequest("POST", url, bytes.NewReader(bodyJSON))
-	if err != nil {
-		return "", fmt.Errorf("failed to create request: %w", err)
+		url := fmt.Sprintf("%s/drafts", gc.baseURL)
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyJSON))
+		if err != nil {
+			return "", fmt.Errorf("failed to create request: %w", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", "Bearer "+gc.token)
-	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := gc.httpClient.Do(req)
 	if err != nil {
@@ -112,6 +134,7 @@ func BuildFullMIME(msg *MailMessage) ([]byte, error) {
 	boundary := fmt.Sprintf("go_mapi_%d", os.Getpid())
 
 	// Headers
+	buf.WriteString("MIME-Version: 1.0\r\n")
 	if len(msg.Recipients.To) > 0 {
 		buf.WriteString(fmt.Sprintf("To: %s\r\n", formatRecipients(msg.Recipients.To)))
 	}
@@ -121,7 +144,7 @@ func BuildFullMIME(msg *MailMessage) ([]byte, error) {
 	if len(msg.Recipients.BCC) > 0 {
 		buf.WriteString(fmt.Sprintf("Bcc: %s\r\n", formatRecipients(msg.Recipients.BCC)))
 	}
-	buf.WriteString(fmt.Sprintf("Subject: %s\r\n", mimeEncodeHeader(msg.Subject)))
+	buf.WriteString(fmt.Sprintf("Subject: %s\r\n", mimeEncodeHeader(stripCRLF(msg.Subject))))
 
 	if hasAttachments {
 		buf.WriteString(fmt.Sprintf("Content-Type: multipart/mixed; boundary=\"%s\"\r\n", boundary))
@@ -140,13 +163,15 @@ func BuildFullMIME(msg *MailMessage) ([]byte, error) {
 		buf.WriteString("\r\n")
 
 		// Attachment parts
+		var totalAttachmentBytes int64
 		for _, att := range msg.Attachments {
 			info, err := os.Stat(att.Path)
 			if err != nil {
 				return nil, fmt.Errorf("attachment not found: %s: %w", att.Path, err)
 			}
-			if info.Size() > MaxFileSize {
-				return nil, fmt.Errorf("attachment too large (%d bytes): %s", info.Size(), att.Filename)
+			totalAttachmentBytes += info.Size()
+			if info.Size() > MaxFileSize || totalAttachmentBytes > MaxFileSize {
+				return nil, fmt.Errorf("attachment too large (%d bytes total): %s", totalAttachmentBytes, att.Filename)
 			}
 
 			fileData, err := os.ReadFile(att.Path)
@@ -159,7 +184,7 @@ func BuildFullMIME(msg *MailMessage) ([]byte, error) {
 				mimeType = "application/octet-stream"
 			}
 
-			encodedName := mimeEncodeHeader(att.Filename)
+			encodedName := escapeQuotedParam(mimeEncodeHeader(stripCRLF(att.Filename)))
 			buf.WriteString(fmt.Sprintf("--%s\r\n", boundary))
 			buf.WriteString(fmt.Sprintf("Content-Type: %s; name=\"%s\"\r\n", mimeType, encodedName))
 			buf.WriteString("Content-Transfer-Encoding: base64\r\n")
@@ -185,14 +210,28 @@ func BuildFullMIME(msg *MailMessage) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+func stripCRLF(s string) string {
+	return strings.NewReplacer("\r", "", "\n", "").Replace(s)
+}
+
+func escapeQuotedParam(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s)
+}
+
 // formatRecipients formats a list of recipients for an email header
 func formatRecipients(recipients []Recipient) string {
 	parts := make([]string, len(recipients))
 	for i, r := range recipients {
-		if r.Name != "" {
-			parts[i] = fmt.Sprintf("%s <%s>", mimeEncodeHeader(r.Name), r.Address)
+		addr := stripCRLF(r.Address)
+		name := stripCRLF(r.Name)
+		if name != "" {
+			encoded := mimeEncodeHeader(name)
+			if encoded == name && strings.ContainsAny(name, `()<>[]:;@\,."`) {
+				encoded = `"` + escapeQuotedParam(name) + `"`
+			}
+			parts[i] = fmt.Sprintf("%s <%s>", encoded, addr)
 		} else {
-			parts[i] = r.Address
+			parts[i] = addr
 		}
 	}
 	return strings.Join(parts, ", ")

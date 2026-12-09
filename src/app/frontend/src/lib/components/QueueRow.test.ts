@@ -5,7 +5,9 @@ import type { EmailWithId } from '../queue';
 
 function mkItem(
   overrides: Partial<{
-    from: { name: string; address: string };
+    from: { name: string; address: string } | undefined;
+    recipients: { to?: { name?: string; address: string }[] };
+    originApp: string;
     subject: string;
     attachments: { filename: string }[];
     timestamp: string;
@@ -18,7 +20,9 @@ function mkItem(
       version: 1,
       timestamp: overrides.timestamp ?? '2026-04-19T12:00:00Z',
       bodyFormat: 'plain',
-      from: overrides.from ?? { name: 'Alice', address: 'alice@example.com' },
+      from: 'from' in overrides ? overrides.from : { name: 'Alice', address: 'alice@example.com' },
+      recipients: overrides.recipients,
+      originApp: overrides.originApp,
       subject: overrides.subject ?? 'Hello',
       attachments: overrides.attachments ?? [],
     } as unknown as EmailWithId['message'],
@@ -33,15 +37,39 @@ describe('QueueRow', () => {
     expect(getByText('Alice')).toBeTruthy();
   });
 
-  it('falls back to (unknown sender) when sender missing', () => {
+  it('renders recipient from real Go MailMessage shape', () => {
     const { getByText } = render(QueueRow, {
+      props: {
+        item: mkItem({
+          from: undefined,
+          recipients: { to: [{ name: 'Bob', address: 'bob@example.com' }] },
+        }),
+        onCreateDraft: vi.fn(),
+        onDismiss: vi.fn(),
+      },
+    });
+    expect(getByText('To: Bob')).toBeTruthy();
+  });
+
+  it('falls back to originApp then (no recipient) when sender/recipients missing', () => {
+    const { getByText, unmount } = render(QueueRow, {
+      props: {
+        item: mkItem({ from: { name: '', address: '' }, originApp: 'explorer.exe' }),
+        onCreateDraft: vi.fn(),
+        onDismiss: vi.fn(),
+      },
+    });
+    expect(getByText('explorer.exe')).toBeTruthy();
+    unmount();
+
+    const r2 = render(QueueRow, {
       props: {
         item: mkItem({ from: { name: '', address: '' } }),
         onCreateDraft: vi.fn(),
         onDismiss: vi.fn(),
       },
     });
-    expect(getByText('(unknown sender)')).toBeTruthy();
+    expect(r2.getByText('(no recipient)')).toBeTruthy();
   });
 
   it('falls back to (no subject) when subject empty', () => {

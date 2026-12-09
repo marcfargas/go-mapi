@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"os"
+	"runtime"
 	"syscall"
 	"time"
 	"unsafe"
@@ -17,8 +18,9 @@ const (
 )
 
 var (
-	kernel32            = syscall.NewLazyDLL("kernel32.dll")
-	procGetModuleHandle = kernel32.NewProc("GetModuleHandleW")
+	kernel32                       = syscall.NewLazyDLL("kernel32.dll")
+	procGetModuleHandle            = kernel32.NewProc("GetModuleHandleW")
+	procRegisterApplicationRestart = kernel32.NewProc("RegisterApplicationRestart")
 
 	user32            = syscall.NewLazyDLL("user32.dll")
 	procRegisterClass = user32.NewProc("RegisterClassExW")
@@ -76,30 +78,51 @@ var sessionEndSignal func()
 func registerSessionEndHandler(onQueryEnd func()) (cancel func(), err error) {
 	sessionEndSignal = onQueryEnd
 
+	// Register with Windows Restart Manager so MSI upgrades can cleanly close
+	// and automatically relaunch go-mapi in the tray (--startup).
+	if cmdLine, ptrErr := syscall.UTF16PtrFromString("--startup"); ptrErr == nil {
+		_, _, _ = procRegisterApplicationRestart.Call(uintptr(unsafe.Pointer(cmdLine)), 0)
+	}
+
 	className, _ := syscall.UTF16PtrFromString("GoMapiSessionEndWnd")
 	hInstance, _, _ := procGetModuleHandle.Call(0)
 
-	wc := wndclassex{
-		cbSize:        uint32(unsafe.Sizeof(wndclassex{})),
-		lpfnWndProc:   syscall.NewCallback(sessionEndWndProc),
-		hInstance:     hInstance,
-		lpszClassName: className,
-	}
-	procRegisterClass.Call(uintptr(unsafe.Pointer(&wc)))
-
-	hwnd, _, _ := procCreateWindow.Call(
-		0, uintptr(unsafe.Pointer(className)), 0,
-		0, 0, 0, 0, 0,
-		hwndMessage,
-		0, hInstance, 0,
-	)
-	if hwnd == 0 {
-		return nil, syscall.GetLastError()
-	}
-
+	readyCh := make(chan struct {
+		hwnd uintptr
+		err  error
+	}, 1)
 	pumpDone := make(chan struct{})
 	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
 		defer close(pumpDone)
+
+		wc := wndclassex{
+			cbSize:        uint32(unsafe.Sizeof(wndclassex{})),
+			lpfnWndProc:   syscall.NewCallback(sessionEndWndProc),
+			hInstance:     hInstance,
+			lpszClassName: className,
+		}
+		procRegisterClass.Call(uintptr(unsafe.Pointer(&wc)))
+
+		hwnd, _, _ := procCreateWindow.Call(
+			0, uintptr(unsafe.Pointer(className)), 0,
+			0, 0, 0, 0, 0,
+			hwndMessage,
+			0, hInstance, 0,
+		)
+		if hwnd == 0 {
+			readyCh <- struct {
+				hwnd uintptr
+				err  error
+			}{0, syscall.GetLastError()}
+			return
+		}
+		readyCh <- struct {
+			hwnd uintptr
+			err  error
+		}{hwnd, nil}
+
 		var m msg
 		for {
 			ret, _, _ := procGetMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)
@@ -112,15 +135,15 @@ func registerSessionEndHandler(onQueryEnd func()) (cancel func(), err error) {
 		}
 	}()
 
+	res := <-readyCh
+	if res.err != nil {
+		return nil, res.err
+	}
+	hwnd := res.hwnd
+
 	cancel = func() {
-		// Post WM_QUIT to the HWND's thread message queue so GetMessage unblocks.
-		// Use PostMessage(hwnd, WM_QUIT, 0, 0) — this posts to the thread that
-		// owns hwnd, which is the goroutine running the message pump above.
-		procDestroyWindow.Call(hwnd)
-		// PostQuitMessage posts WM_QUIT to current thread — but the pump runs on its
-		// own goroutine (different OS thread due to GOMAXPROCS). Instead, post directly.
-		const wmQuit = 0x0012
-		procPostMessage.Call(hwnd, wmQuit, 0, 0)
+		const wmClose = 0x0010
+		procPostMessage.Call(hwnd, wmClose, 0, 0)
 		select {
 		case <-pumpDone:
 		case <-time.After(500 * time.Millisecond):
@@ -134,6 +157,8 @@ func registerSessionEndHandler(onQueryEnd func()) (cancel func(), err error) {
 // No I/O, no watcher.Stop(), no bridge.Close() from inside this function. Those happen
 // asynchronously in the drain goroutine below (REVIEWS HIGH fix).
 func sessionEndWndProc(hwnd uintptr, umsg uint32, wParam, lParam uintptr) uintptr {
+	const wmClose = 0x0010
+	const wmDestroy = 0x0002
 	switch umsg {
 	case wmQueryEndSession:
 		// Non-blocking signal: cancel the shutdown context. The async drain goroutine picks it up.
@@ -142,6 +167,15 @@ func sessionEndWndProc(hwnd uintptr, umsg uint32, wParam, lParam uintptr) uintpt
 		}
 		return 1 // TRUE — tell Windows we agree to end. RETURN IMMEDIATELY.
 	case wmEndSession:
+		if wParam != 0 && sessionEndSignal != nil {
+			sessionEndSignal()
+		}
+		return 0
+	case wmClose:
+		procDestroyWindow.Call(hwnd)
+		return 0
+	case wmDestroy:
+		procPostQuitMsg.Call(0)
 		return 0
 	}
 	ret, _, _ := procDefWindowProc.Call(hwnd, uintptr(umsg), wParam, lParam)

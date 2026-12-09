@@ -54,13 +54,12 @@ func (realKeyringStore) Delete(service, user string) error {
 	return keyring.Delete(service, user)
 }
 
-// OAuth scopes (D-17 userinfo + AUTH-01 gmail).
+// OAuth scopes (D-17 userinfo + AUTH-01 gmail drafts-only).
 const (
 	scopeGmailCompose    = "https://www.googleapis.com/auth/gmail.compose"
-	scopeGmailSend       = "https://www.googleapis.com/auth/gmail.send"
 	scopeUserinfoEmail   = "https://www.googleapis.com/auth/userinfo.email"
 	scopeUserinfoProfile = "https://www.googleapis.com/auth/userinfo.profile"
-	loopbackFlowTimeout  = 5 * time.Minute // Claude discretion per CONTEXT
+	loopbackFlowTimeout  = 5 * time.Minute
 )
 
 // userinfoEndpointOverride is empty in production (the real Google endpoint is
@@ -243,7 +242,6 @@ func newOAuthConfig(redirectURL string) *oauth2.Config {
 		RedirectURL:  redirectURL,
 		Scopes: []string{
 			scopeGmailCompose,
-			scopeGmailSend,
 			scopeUserinfoEmail,
 			scopeUserinfoProfile,
 		},
@@ -390,14 +388,26 @@ func (am *AuthManager) fetchUserInfoLocked(ctx context.Context) {
 	}
 	am.email = u.Email
 	am.name = u.Name
-	logInfo("oauth: signed in as %s", am.email)
+	logInfo("oauth: userinfo loaded")
 }
 
-// signInLocked drives the full loopback + PKCE flow. Caller holds am.refresh.
-func (am *AuthManager) signInLocked(parent context.Context) error {
+// signIn drives the full loopback + PKCE flow without holding am.refresh
+// during the 5-minute browser wait, acquiring the lock only to commit tokens.
+func (am *AuthManager) signIn(parent context.Context) error {
 	flowCtx, cancel := context.WithTimeout(parent, loopbackFlowTimeout)
 	defer cancel()
+
+	am.refresh.Lock()
+	if am.cancelFlow != nil {
+		am.cancelFlow()
+	}
 	am.cancelFlow = cancel
+	am.refresh.Unlock()
+	defer func() {
+		am.refresh.Lock()
+		am.cancelFlow = nil
+		am.refresh.Unlock()
+	}()
 
 	state, err := randomState()
 	if err != nil {
@@ -436,6 +446,9 @@ func (am *AuthManager) signInLocked(parent context.Context) error {
 	if token.RefreshToken == "" {
 		return errors.New("token exchange: no refresh_token returned (consent may not have been re-granted)")
 	}
+
+	am.refresh.Lock()
+	defer am.refresh.Unlock()
 
 	am.tokens = &OAuthTokens{
 		AccessToken:  token.AccessToken,
@@ -479,9 +492,7 @@ func (a *App) SignIn() error {
 	if a.auth == nil {
 		return errors.New("auth manager not initialized")
 	}
-	a.auth.refresh.Lock()
-	defer a.auth.refresh.Unlock()
-	if err := a.auth.signInLocked(a.ctx); err != nil {
+	if err := a.auth.signIn(a.ctx); err != nil {
 		logError("oauth sign-in failed: %v", err)
 		return err
 	}
@@ -489,11 +500,7 @@ func (a *App) SignIn() error {
 	// the tray has been carrying since bootstrap or a previous sign-out.
 	a.SetTrayIdle("watching for emails")
 	// Emit auth-changed so the Svelte frontend drops the welcome screen.
-	wruntime.EventsEmit(a.ctx, "auth-changed", AuthStatus{
-		Authenticated: true,
-		Email:         a.auth.email,
-		Name:          a.auth.name,
-	})
+	wruntime.EventsEmit(a.ctx, "auth-changed", a.auth.Status())
 	return nil
 }
 
@@ -681,10 +688,8 @@ func (a *App) MakeAuthenticatedGmailCall(ctx context.Context, fn GmailCall) erro
 		return err
 	}
 
-	// Reactive: force refresh and retry once. We hold am.refresh across the
-	// retry fn() call AND the classify-and-clear that follows, so no concurrent
-	// caller can observe the stale access token between the refresh result and
-	// the clear. The retry is bounded by fn's own HTTP timeout.
+	// Reactive: force refresh under lock, then release the lock before retrying
+	// the network call so a slow/stalled Gmail call never deadlocks auth state.
 	a.auth.refresh.Lock()
 	// Force refresh by backdating expiry.
 	if a.auth.tokens != nil {
@@ -698,19 +703,26 @@ func (a *App) MakeAuthenticatedGmailCall(ctx context.Context, fn GmailCall) erro
 		}
 		return err
 	}
-	token = a.auth.tokens.AccessToken
+	refreshedToken := a.auth.tokens.AccessToken
+	a.auth.refresh.Unlock()
 
-	status, err = fn(token)
+	status, err = fn(refreshedToken)
 	if status == 401 {
 		// Second 401 after fresh token — classify as invalid_grant path.
-		// Clear while still holding the lock to close the race window.
-		_ = a.auth.clearTokensLocked()
+		// Only clear if no concurrent sign-in/refresh replaced the token.
+		a.auth.refresh.Lock()
+		cleared := false
+		if a.auth.tokens != nil && a.auth.tokens.AccessToken == refreshedToken {
+			_ = a.auth.clearTokensLocked()
+			cleared = true
+		}
 		a.auth.refresh.Unlock()
-		a.emitAuthChanged()
-		a.SetTrayError("sign-in expired")
+		if cleared {
+			a.emitAuthChanged()
+			a.SetTrayError("sign-in expired")
+		}
 		return ErrInvalidGrant
 	}
-	a.auth.refresh.Unlock()
 	return err
 }
 

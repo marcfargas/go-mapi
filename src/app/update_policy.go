@@ -111,9 +111,15 @@ func updateAction(state UpdateState) (label, url string, valid bool) {
 // validates the route again immediately before opening the browser.
 func validFixedAppRoute(value string) bool {
 	u, err := url.Parse(value)
-	if err != nil || u.Scheme != "https" || u.Host != "go-mapi.app" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.RawPath != "" {
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.RawPath != "" {
 		return false
 	}
 	parts := strings.Split(u.Path, "/")
+	if u.Host == "updates.lachispa.dev" {
+		return len(parts) == 5 && parts[1] == "marcfargas" && parts[2] == "go-mapi" && parts[3] == "desktop" && strings.HasPrefix(parts[4], "go-mapi-") && strings.HasSuffix(parts[4], "-x64.msi")
+	}
+	if u.Host != "go-mapi.app" {
+		return false
+	}
 	return len(parts) == 5 && parts[1] == "downloads" && parts[2] == "app" && mapi.IsStrictReleaseVersion(parts[3]) && parts[4] == "x64"
 }

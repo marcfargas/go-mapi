@@ -276,7 +276,7 @@ func TestTrayManualCheckInvokesAppBinding(t *testing.T) {
 	app := newAppForUpdateTests(t, fetcher, "3.0.0")
 	app.settings = AppSettings{UpdateChecksEnabled: true}
 
-	if err := app.CheckForUpdatesNow(context.Background()); err != nil {
+	if err := app.CheckForUpdatesNow(); err != nil {
 		t.Fatalf("CheckForUpdatesNow: %v", err)
 	}
 

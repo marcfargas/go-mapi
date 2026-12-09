@@ -1,3 +1,4 @@
+MIME-Version: 1.0
 To: long@example.com
 Subject: Long body
 Content-Type: text/plain; charset=UTF-8

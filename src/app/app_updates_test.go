@@ -291,7 +291,7 @@ func TestCheckForUpdatesNowBypassesCadence(t *testing.T) {
 	}
 	app := newAppForUpdateTests(t, fetcher, "2.1.0")
 
-	if err := app.CheckForUpdatesNow(context.Background()); err != nil {
+	if err := app.CheckForUpdatesNow(); err != nil {
 		t.Fatalf("CheckForUpdatesNow: %v", err)
 	}
 
@@ -386,7 +386,7 @@ func TestManualCheckFailurePreservesPriorState(t *testing.T) {
 		Enabled:          true,
 	})
 
-	err := app.CheckForUpdatesNow(context.Background())
+	err := app.CheckForUpdatesNow()
 	if err == nil {
 		t.Fatal("expected CheckForUpdatesNow to return the fetch error for logging")
 	}
@@ -576,7 +576,7 @@ func TestUpdateStateChangeNotifiesObservers(t *testing.T) {
 	// A manual check that produces an identical state should emit
 	// again at most once (implementations may coalesce — the contract
 	// only forbids silent changes, not re-emission of same state).
-	if err := app.CheckForUpdatesNow(context.Background()); err != nil {
+	if err := app.CheckForUpdatesNow(); err != nil {
 		t.Fatalf("CheckForUpdatesNow: %v", err)
 	}
 	if emitted.Load() < before {

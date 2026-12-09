@@ -153,10 +153,9 @@ func (m *automode) draftOne(e mapi.EmailWithId) error {
 
 	callErr := m.app.MakeAuthenticatedGmailCall(ctx, func(token string) (int, error) {
 		gc := mapi.NewGmailClientWithBase(token, gmailBaseURLOverride)
-		_, err := gc.CreateDraft(e.Message)
+		_, err := gc.CreateDraftContext(ctx, e.Message)
 		if err != nil {
-			// RESEARCH §4 line 640-650: CreateDraft does not expose HTTP status code.
-			// "token expired" text means 401 (see gmail.go:91); everything else is 500.
+			// CreateDraftContext returns "token expired" on 401; everything else is 500.
 			// MakeAuthenticatedGmailCall uses 401 to trigger refresh-and-retry-once.
 			if err.Error() == "token expired" {
 				return 401, err
@@ -168,15 +167,12 @@ func (m *automode) draftOne(e mapi.EmailWithId) error {
 
 	if callErr != nil {
 		category := classifyAutomodeError(callErr)
-		// QUICK-260423-tk6: log the raw error alongside the category so
-		// "attachment not found" and similar concrete failures surface in
-		// app.log instead of being demoted to the opaque "gmail" catchall.
-		// Privacy note: the error text never contains subject/body/recipient;
-		// it comes from GmailClient / os.Stat which handle local paths only.
 		logError("automode: draft %s failed: category=%s err=%v",
 			safeIDPrefix(e.Id), category, callErr)
-		if category == "signed-out" {
-			// D-10: mark so post-re-auth drains skip this backlog row.
+		if category == "signed-out" || category == "gmail" {
+			// Skip permanent/auth failures in background drains so the 30s safety
+			// ticker does not spam error toasts forever; the row stays in the UI
+			// for manual retry or dismissal.
 			m.app.markBacklogSkipped(e.Id)
 		}
 		m.emit("auto-draft-result", map[string]any{

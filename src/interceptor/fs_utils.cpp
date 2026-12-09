@@ -17,7 +17,34 @@ std::atomic<FsUtils::AtomicWriteFault> atomicWriteFault{FsUtils::AtomicWriteFaul
 
 constexpr char kAppPresenceToken[] = "go-mapi-app-presence-v1\n";
 constexpr ULONGLONG kPresenceStaleAfter100ns = 5ULL * 60ULL * 10000000ULL;
+constexpr ULONGLONG kPresenceClockSkewTolerance100ns = 60ULL * 10000000ULL;
 constexpr size_t kMaxComponentStateBytes = 4096;
+
+std::string EscapeJsonValue(const std::string& input) {
+    std::string out;
+    out.reserve(input.size() + 8);
+    for (unsigned char c : input) {
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\b': out += "\\b"; break;
+        case '\f': out += "\\f"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default:
+            if (c < 0x20) {
+                char buf[7];
+                std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+                out += buf;
+            } else {
+                out.push_back(static_cast<char>(c));
+            }
+            break;
+        }
+    }
+    return out;
+}
 
 ULONGLONG FileTimeTicks(FILETIME value) {
     ULARGE_INTEGER ticks{};
@@ -160,8 +187,8 @@ FsUtils::AppPresenceStatus FsUtils::CheckAppPresenceFile(const std::wstring& pat
     }
     const ULONGLONG nowTicks = FileTimeTicks(now);
     const ULONGLONG writeTicks = FileTimeTicks(writeTime);
-    if (writeTicks > nowTicks) return AppPresenceStatus::Future;
-    if (nowTicks - writeTicks > kPresenceStaleAfter100ns) return AppPresenceStatus::Stale;
+    if (writeTicks > nowTicks + kPresenceClockSkewTolerance100ns) return AppPresenceStatus::Future;
+    if (nowTicks > writeTicks && nowTicks - writeTicks > kPresenceStaleAfter100ns) return AppPresenceStatus::Stale;
     return AppPresenceStatus::Available;
 }
 
@@ -204,8 +231,8 @@ FsUtils::AppComponentState FsUtils::CheckAppComponentStateFile(const std::wstrin
         return {AppComponentStateStatus::Malformed, ""};
     }
     const ULONGLONG nowTicks = FileTimeTicks(now), writeTicks = FileTimeTicks(writeTime);
-    if (writeTicks > nowTicks) return {AppComponentStateStatus::Future, version};
-    if (nowTicks - writeTicks > kPresenceStaleAfter100ns) return {AppComponentStateStatus::Stale, version};
+    if (writeTicks > nowTicks + kPresenceClockSkewTolerance100ns) return {AppComponentStateStatus::Future, version};
+    if (nowTicks > writeTicks && nowTicks - writeTicks > kPresenceStaleAfter100ns) return {AppComponentStateStatus::Stale, version};
     return {AppComponentStateStatus::Available, version};
 }
 
@@ -261,13 +288,13 @@ bool FsUtils::WriteComponentMismatchWarning(const std::string& interceptorVersio
     if (!EnsureOutputDirectory()) return false;
     std::ostringstream json;
     json << "{\"schema\":\"go-mapi-component-version-mismatch-v1\","
-         << "\"interceptor\":{\"version\":\"" << interceptorVersion
-         << "\",\"architecture\":\"" << architecture
+         << "\"interceptor\":{\"version\":\"" << EscapeJsonValue(interceptorVersion)
+         << "\",\"architecture\":\"" << EscapeJsonValue(architecture)
          << "\",\"requires\":{\"component\":\"app\",\"minInclusive\":\""
-         << minInclusive << "\"";
-    if (!maxExclusive.empty()) json << ",\"maxExclusive\":\"" << maxExclusive << "\"";
-    json << "}},\"app\":{\"observedStatus\":\"" << observedStatus << "\"";
-    if (!observedVersion.empty()) json << ",\"observedVersion\":\"" << observedVersion << "\"";
+         << EscapeJsonValue(minInclusive) << "\"";
+    if (!maxExclusive.empty()) json << ",\"maxExclusive\":\"" << EscapeJsonValue(maxExclusive) << "\"";
+    json << "}},\"app\":{\"observedStatus\":\"" << EscapeJsonValue(observedStatus) << "\"";
+    if (!observedVersion.empty()) json << ",\"observedVersion\":\"" << EscapeJsonValue(observedVersion) << "\"";
     json << "},\"action\":\"update-app\",\"createdAt\":\"" << UtcNowIso8601() << "\"}";
     return WriteFileAtomicallyReplacing(GetComponentMismatchWarningPath(), json.str());
 }

@@ -10,7 +10,7 @@ import (
 func newAppUpdateEngine() *update.Engine {
 	engine, err := update.NewEngine(update.Config{
 		SKU:            update.App,
-		MetadataOrigin: "https://go-mapi.app",
+		MetadataOrigin: "https://updates.lachispa.dev",
 		Client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},

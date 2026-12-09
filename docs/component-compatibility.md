@@ -27,7 +27,7 @@ The app queries exactly `%ProgramFiles%\go-mapi\interceptor\installed-component-
   "requires": {"component":"app","minInclusive":"4.0.0"},
   "artifacts": [
     {"architecture":"x86","path":"x86\\go-mapi.dll","peProductVersion":"4.0.0","sha256":"<64 lowercase hex>"},
-    {"architecture":"x64","path":"x64\\go-mapi.dll","peProductVersion":"4.0.0","sha256":"<64 lowercase hex>"}
+    {"architecture":"x64","path":"AMD64\\go-mapi.dll","peProductVersion":"4.0.0","sha256":"<64 lowercase hex>"}
   ]
 }
 ```

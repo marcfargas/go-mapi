@@ -38,6 +38,11 @@ func TestUserComponentHasNoMachineScopeOperations(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, token := range forbidden {
+			// The single-MSI v4 app owns --update-check-silent (invoked by the
+			// SYSTEM Scheduled Task) confined to main.go and autoupdate_silent_windows.go.
+			if (file == "main.go" || file == "autoupdate_silent_windows.go") && (token == "--update-check-silent" || token == "ProgramData") {
+				continue
+			}
 			// The user app deliberately owns the narrowly scoped, verified
 			// elevation handoff to the separately installed administrator MSI.
 			// Its protected ProgramData staging and ShellExecute "runas" use must

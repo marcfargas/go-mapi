@@ -161,13 +161,9 @@ export async function fetchUpdateState(): Promise<UpdateState> {
  */
 export async function checkForUpdatesNow(): Promise<void> {
   try {
-    // Wails auto-injects context.Context as the first argument at runtime;
-    // we intentionally pass nothing so the TS-typed binding is invoked the
-    // same way Wails calls it from the generated js runtime shim.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (CheckForUpdatesNow as unknown as (...args: any[]) => Promise<void>)();
+    await CheckForUpdatesNow();
   } catch {
-    // D-04: transient failures stay silent to the user.
+    // Transient failures stay silent to the user.
   }
 }
 
