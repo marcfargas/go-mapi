@@ -197,3 +197,13 @@ func (a *App) OpenUpdateAction() error {
 	})
 	return err
 }
+
+// InstallUpdateNow triggers the verified 1-click UAC MSI update flow against
+// updates.lachispa.dev.
+func (a *App) InstallUpdateNow() error {
+	ctx := a.shutdownCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return runInteractiveUACUpdate(ctx)
+}

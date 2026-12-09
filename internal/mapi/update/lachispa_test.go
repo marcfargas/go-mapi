@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,16 +20,10 @@ func TestFetchAndDownloadVerifiedMSI(t *testing.T) {
 	var srv *httptest.Server
 	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/marcfargas/go-mapi/desktop/latest.json":
-			_ = json.NewEncoder(w).Encode(LachispaManifest{
-				Schema:          LachispaManifestSchema,
-				Version:         "4.0.1",
-				MSIURL:          srv.URL + "/marcfargas/go-mapi/desktop/go-mapi-4.0.1-x64.msi",
-				SHA256:          sumHex,
-				SizeBytes:       int64(len(payload)),
-				ReleaseNotesURL: "https://github.com/marcfargas/go-mapi/releases/tag/v4.0.1",
-				PublishedAt:     "2026-12-09T18:00:00Z",
-			})
+		case "/marcfargas/go-mapi/desktop/latest.yml":
+			w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
+			_, _ = fmt.Fprintf(w, "schema: %s\nversion: 4.0.1\npath: go-mapi-4.0.1-x64.msi\nmsiUrl: %s/marcfargas/go-mapi/desktop/go-mapi-4.0.1-x64.msi\nsha256: %s\nsizeBytes: %d\nreleaseNotesUrl: %s/marcfargas/go-mapi/desktop/releases/v4.0.1\npublishedAt: 2026-12-09T18:00:00Z\n",
+				LachispaManifestSchema, srv.URL, sumHex, len(payload), srv.URL)
 		case "/marcfargas/go-mapi/desktop/go-mapi-4.0.1-x64.msi":
 			_, _ = w.Write(payload)
 		default:
@@ -38,7 +32,7 @@ func TestFetchAndDownloadVerifiedMSI(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	manifest, err := FetchLachispaManifest(context.Background(), srv.Client(), srv.URL+"/marcfargas/go-mapi/desktop/latest.json")
+	manifest, err := FetchLachispaManifest(context.Background(), srv.Client(), srv.URL+"/marcfargas/go-mapi/desktop/latest.yml")
 	if err != nil {
 		t.Fatalf("FetchLachispaManifest: %v", err)
 	}

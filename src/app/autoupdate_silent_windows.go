@@ -107,3 +107,51 @@ func runSilentAutoUpdate(ctx context.Context) error {
 	}
 	return fmt.Errorf("autoupdate: msiexec failed: %w", runErr)
 }
+
+// runInteractiveUACUpdate implements the in-app 1-click "Update now" button:
+// fetches latest.json from updates.lachispa.dev, downloads and verifies SHA-256
+// + Windows Authenticode into a temp staging dir, and launches elevated
+// msiexec.exe /i <msi> /passive /norestart via UAC ("runas").
+func runInteractiveUACUpdate(ctx context.Context) error {
+	if isPolicyDisabled("DisableUpdateChecks") {
+		return errors.New("updates are disabled by organization policy")
+	}
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	manifest, err := update.FetchLachispaManifest(ctx, client, update.DefaultLachispaFeedURL)
+	if err != nil {
+		return fmt.Errorf("update: fetch manifest: %w", err)
+	}
+	newer, err := update.IsNewerVersion(Version, manifest.Version)
+	if err != nil {
+		return fmt.Errorf("update: compare version: %w", err)
+	}
+	if !newer {
+		return nil
+	}
+
+	stageDir, err := os.MkdirTemp("", "go-mapi-update-*")
+	if err != nil {
+		return fmt.Errorf("update: create staging dir: %w", err)
+	}
+	downloadClient := &http.Client{Timeout: 5 * time.Minute}
+	msiPath, err := update.DownloadVerifiedMSI(ctx, downloadClient, manifest, stageDir, update.VerifyAuthenticode)
+	if err != nil {
+		_ = os.RemoveAll(stageDir)
+		return fmt.Errorf("update: download/verify msi: %w", err)
+	}
+
+	msiexecPath, err := trustedMSIExecPath()
+	if err != nil {
+		_ = os.RemoveAll(stageDir)
+		return fmt.Errorf("update: resolve msiexec: %w", err)
+	}
+	exitCode, err := shellExecuteRunAs(msiexecPath, fmt.Sprintf(`/i "%s" /passive /norestart`, msiPath))
+	if err != nil {
+		return fmt.Errorf("update: launch elevated installer: %w", err)
+	}
+	if exitCode != msiExitSuccess && exitCode != msiExitRebootRequired {
+		return fmt.Errorf("update: installer exited with code %d", exitCode)
+	}
+	return nil
+}
