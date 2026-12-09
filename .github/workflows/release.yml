@@ -165,11 +165,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Submit MSI to winget (MarcFargas.go-mapi)
-        if: ${{ secrets.WINGET_TOKEN != '' }}
         shell: pwsh
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINGET_TOKEN)) {
+            Write-Output 'WINGET_TOKEN not configured; skipping winget submission.'
+            return
+          }
           $tag = '${{ github.event.release.tag_name }}'
           $ver = $tag.TrimStart('v')
           $url = "https://github.com/marcfargas/go-mapi/releases/download/$tag/go-mapi-$ver-x64.msi"
