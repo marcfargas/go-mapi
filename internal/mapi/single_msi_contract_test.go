@@ -20,6 +20,7 @@ func TestSingleMSIContract(t *testing.T) {
 		`Schedule="afterInstallInitialize"`,
 		`LEGACY_NSIS_INSTALLED`,
 		`MSIRMSHUTDOWN`,
+		`util:CloseApplication`,
 		`LaunchGoMapi`,
 		`interceptor\$(var.ProductVersion)\%PROCESSOR_ARCHITECTURE%\go-mapi.dll`,
 		`PreviousMailClient`,

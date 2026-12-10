@@ -34,11 +34,14 @@
     <Property Id="AUTOUPDATE" Value="1" Secure="yes" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/marcfargas/go-mapi" />
 
-    <!-- Restart Manager: cleanly closes and automatically restarts go-mapi.exe
-         (registered via RegisterApplicationRestart) in every active user session
-         during both silent SYSTEM and interactive upgrades, without touching
-         Explorer or Office. -->
+    <!-- Close running go-mapi.exe cleanly before file replacement (never Explorer/Office);
+         LaunchGoMapi relaunches it into the tray after InstallFinalize. -->
     <Property Id="MSIRMSHUTDOWN" Value="2" />
+    <util:CloseApplication Id="CloseGoMapi"
+                           Target="go-mapi.exe"
+                           CloseMessage="yes"
+                           TerminateProcess="1"
+                           RebootPrompt="no" />
 
     <!-- Save previous default Simple MAPI client on fresh install so uninstall can restore it -->
     <Property Id="CURRENT_MAIL_CLIENT">
