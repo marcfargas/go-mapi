@@ -191,3 +191,20 @@ jobs:
           $url = "https://github.com/marcfargas/go-mapi/releases/download/$tag/go-mapi-$ver-x64.msi"
           Invoke-WebRequest -Uri https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
           .\wingetcreate.exe update MarcFargas.go-mapi --version $ver --urls $url --token $env:WINGET_TOKEN --submit
+
+  prune-edge-releases:
+    if: github.event_name == 'release' && github.event.release.prerelease == true && github.event.release.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep only the last 5 edge prereleases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $releases = gh release list --repo '${{ github.repository }}' --limit 100 --json tagName,isPrerelease,isDraft,publishedAt | ConvertFrom-Json
+          $edges = @($releases | Where-Object { $_.isPrerelease -and -not $_.isDraft -and $_.tagName -match '^v\d+\.\d+\.\d+-edge\.\d+$' } | Sort-Object publishedAt -Descending)
+          Write-Output "Found $($edges.Count) published edge prereleases (keeping newest 5)."
+          foreach ($old in ($edges | Select-Object -Skip 5)) {
+            Write-Output "Pruning old edge prerelease $($old.tagName)..."
+            gh release delete $old.tagName --repo '${{ github.repository }}' --yes --cleanup-tag
+          }
