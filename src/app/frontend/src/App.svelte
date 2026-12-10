@@ -427,6 +427,17 @@
   }
 </script>
 
+{#if auth.authenticated}
+  <SignedInHeader
+    email={auth.email ?? ''}
+    name={auth.name ?? ''}
+    onSignOut={handleSignOutClick}
+    {mode}
+    onModeChange={handleModeChange}
+    onOpenUpdates={updateState ? handleOpenUpdatePanel : undefined}
+  />
+{/if}
+
 {#if componentHealth && componentHealth.issues.length > 0}
   <section class="component-health" role="alert" aria-label="Component compatibility">
     <h2>go-mapi needs attention</h2>
@@ -436,7 +447,6 @@
         <span>
           {#if issue.installedVersion}Installed: {issue.installedVersion}. {/if}
           {#if issue.required?.minInclusive}Required: {issue.required.minInclusive}{#if issue.required.maxExclusive}–{issue.required.maxExclusive}{/if}. {/if}
-          Action: {issue.action}.
         </span>
       </article>
     {/each}
@@ -448,16 +458,22 @@
     <h2>Install or repair go-mapi System</h2>
     {#if adminInstallState.phase === 'offer'}
       <p>Install or repair go-mapi System with administrator approval. Windows asks for approval, then go-mapi downloads and verifies the trusted System installer.</p>
-      <button type="button" onclick={handleAdminRepair}>Install or repair System</button>
+      <div class="alert-actions">
+        <button type="button" class="ui-btn" onclick={handleAdminRepair}>Install or repair System</button>
+      </div>
     {:else if adminInstallState.phase === 'preparing' || adminInstallState.phase === 'rechecking'}
       <p>Preparing the verified System installation. Keep go-mapi open while Windows completes the check.</p>
-      <button type="button" disabled>Installing System…</button>
+      <div class="alert-actions">
+        <button type="button" class="ui-btn" disabled>Installing System…</button>
+      </div>
     {:else if adminInstallState.phase === 'reboot-required'}
       <p>{adminInstallState.message ?? 'Restart Windows, then open go-mapi again to verify the interceptor.'}</p>
     {:else}
       <p>{adminInstallState.message ?? 'The interceptor could not be installed.'}</p>
       {#if adminInstallState.retryable}
-        <button type="button" onclick={handleAdminRepair}>Try again</button>
+        <div class="alert-actions">
+          <button type="button" class="ui-btn" onclick={handleAdminRepair}>Try again</button>
+        </div>
       {/if}
     {/if}
   </section>
@@ -469,39 +485,11 @@
     <p>{settingsIssue.message}</p>
     <p><code>{settingsIssue.path}</code></p>
     {#if settingsRepairError}<p>{settingsRepairError}</p>{/if}
-    <button type="button" onclick={repairSettingsAsManual} disabled={settingsRepairPending}>Repair and use manual mode</button>
+    <div class="alert-actions">
+      <button type="button" class="ui-btn" onclick={repairSettingsAsManual} disabled={settingsRepairPending}>Repair and use manual mode</button>
+    </div>
   </section>
 {/if}
-
-<details class="email-guidance">
-  <summary>Email with Send To</summary>
-  <p>Use Windows “Send to → Mail recipient” or an app that supports Simple MAPI to create Gmail drafts. You need go-mapi System and the running go-mapi App, signed in to Gmail. Suite includes both. App can install missing System with administrator approval; use the installation or repair guidance shown here. go-mapi does not currently handle mailto links and does not register a MAILTO handler in Windows Default Apps. Drafts are never sent automatically.</p>
-</details>
-
-<section class="startup-preferences" aria-label="Startup preferences">
-  <button type="button" class="startup-preferences__toggle" bind:this={preferencesToggle} aria-expanded={preferencesOpen} aria-controls="startup-preferences-content" onclick={() => { preferencesOpen = !preferencesOpen; }}>Preferences</button>
-  <div id="startup-preferences-content">
-    {#if preferencesOpen}
-      {#if startupState}
-        <label>
-          <input
-            type="checkbox"
-            bind:this={startupCheckbox}
-            checked={startupState.requested}
-            disabled={!!settingsIssue || settingsRepairPending}
-            aria-disabled={startupPending || startupReadPending ? 'true' : undefined}
-            onchange={handleAutostartChange}
-          />
-          Start go-mapi when I sign in
-        </label>
-        <p>Windows status: {startupState.effective} ({startupState.backend})</p>
-      {:else}
-        <p>Startup status is unavailable. Editing is paused until it can be read.</p>
-      {/if}
-      {#if settingsIssue || settingsRepairPending}<p>Repair settings before changing startup preferences.</p>{/if}
-    {/if}
-  </div>
-</section>
 
 {#if startupState?.warning || startupReadError || startupWriteError || startupOpenError}
   <section class="component-health" role="alert" aria-label="Startup warning">
@@ -515,9 +503,11 @@
     {:else if startupState?.warning && !startupState.requested}
       <p>Startup is off by your choice. Review Preferences or Windows Startup Apps to resolve this warning.</p>
     {/if}
-    {#if canFixStartup}<button type="button" onclick={(event) => { void writeStartup(true, event.currentTarget); }} aria-disabled={startupPending ? 'true' : undefined}>Fix startup</button>{/if}
-    {#if startupReadError}<button type="button" onclick={(event) => { void readStartupState(event.currentTarget); }} disabled={settingsRepairPending} aria-disabled={startupReadPending ? 'true' : undefined}>Retry startup status</button>{/if}
-    <button type="button" onclick={openStartupApps}>Open Startup Apps</button>
+    <div class="alert-actions">
+      {#if canFixStartup}<button type="button" class="ui-btn" onclick={(event) => { void writeStartup(true, event.currentTarget); }} aria-disabled={startupPending ? 'true' : undefined}>Fix startup</button>{/if}
+      {#if startupReadError}<button type="button" class="ui-btn" onclick={(event) => { void readStartupState(event.currentTarget); }} disabled={settingsRepairPending} aria-disabled={startupReadPending ? 'true' : undefined}>Retry startup status</button>{/if}
+      <button type="button" class="ui-btn" onclick={openStartupApps}>Open Startup Apps</button>
+    </div>
   </section>
 {/if}
 
@@ -531,17 +521,6 @@
 
 {#if showReAuthBanner}
   <ReAuthBanner onRestore={handleReAuthClick} />
-{/if}
-
-{#if auth.authenticated}
-  <SignedInHeader
-    email={auth.email ?? ''}
-    name={auth.name ?? ''}
-    onSignOut={handleSignOutClick}
-    {mode}
-    onModeChange={handleModeChange}
-    onOpenUpdates={updateState ? handleOpenUpdatePanel : undefined}
-  />
 {/if}
 
 {#if paused}
@@ -579,6 +558,38 @@
     </ul>
   {/if}
 </main>
+
+<footer class="app-footer">
+  <section class="startup-preferences" aria-label="Startup preferences">
+    <button type="button" class="startup-preferences__toggle" bind:this={preferencesToggle} aria-expanded={preferencesOpen} aria-controls="startup-preferences-content" onclick={() => { preferencesOpen = !preferencesOpen; }}>Preferences</button>
+    <div id="startup-preferences-content">
+      {#if preferencesOpen}
+        {#if startupState}
+          <label class="pref-checkbox">
+            <input
+              type="checkbox"
+              bind:this={startupCheckbox}
+              checked={startupState.requested}
+              disabled={!!settingsIssue || settingsRepairPending}
+              aria-disabled={startupPending || startupReadPending ? 'true' : undefined}
+              onchange={handleAutostartChange}
+            />
+            Start go-mapi when I sign in
+          </label>
+          <p>Windows status: {startupState.effective} ({startupState.backend})</p>
+        {:else}
+          <p>Startup status is unavailable. Editing is paused until it can be read.</p>
+        {/if}
+        {#if settingsIssue || settingsRepairPending}<p>Repair settings before changing startup preferences.</p>{/if}
+      {/if}
+    </div>
+  </section>
+
+  <details class="email-guidance">
+    <summary>Email with Send To</summary>
+    <p>Right-click any file in Explorer and choose <strong>Send to → Mail recipient</strong> (or use any Simple MAPI app) to create a Gmail draft. Drafts are never sent automatically. go-mapi does not hijack <code>mailto:</code> links.</p>
+  </details>
+</footer>
 
 {#if showPreAuthModal}
   <PreAuthModal onContinue={handlePreAuthContinue} onCancel={handlePreAuthCancel} />
