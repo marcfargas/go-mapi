@@ -34,13 +34,11 @@
     <Property Id="AUTOUPDATE" Value="1" Secure="yes" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/marcfargas/go-mapi" />
 
-    <!-- Restart Manager: only close apps registered for restart (go-mapi.exe), never Explorer/Office -->
+    <!-- Restart Manager: cleanly closes and automatically restarts go-mapi.exe
+         (registered via RegisterApplicationRestart) in every active user session
+         during both silent SYSTEM and interactive upgrades, without touching
+         Explorer or Office. -->
     <Property Id="MSIRMSHUTDOWN" Value="2" />
-    <util:CloseApplication Id="CloseGoMapi"
-                           Target="go-mapi.exe"
-                           CloseMessage="yes"
-                           TerminateProcess="1"
-                           RebootPrompt="no" />
 
     <!-- Save previous default Simple MAPI client on fresh install so uninstall can restore it -->
     <Property Id="CURRENT_MAIL_CLIENT">
@@ -183,6 +181,16 @@
                   Impersonate="no"
                   Return="ignore" />
 
+    <!-- Relaunch go-mapi in the user's tray after interactive/passive installs (UILevel > 2).
+         Silent SYSTEM installs (UILevel = 2) rely on Windows Restart Manager above so no
+         Session 0 GUI process is spawned. Single-instance mutex deduplicates if RM also restarts it. -->
+    <CustomAction Id="LaunchGoMapi"
+                  FileRef="GoMapiExeFile"
+                  ExeCommand="--startup"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="asyncNoWait" />
+
     <InstallExecuteSequence>
       <Custom Action="CreateAutoUpdateTask" After="InstallFiles"
               Condition="NOT REMOVE AND AUTOUPDATE &lt;&gt; &quot;0&quot;" />
@@ -190,6 +198,8 @@
               Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="RestorePreviousMailClient" After="RemoveRegistryValues"
               Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND SAVED_PREVIOUS_MAIL_CLIENT" />
+      <Custom Action="LaunchGoMapi" After="InstallFinalize"
+              Condition="NOT REMOVE AND UILevel &gt; 2" />
     </InstallExecuteSequence>
   </Package>
 </Wix>
