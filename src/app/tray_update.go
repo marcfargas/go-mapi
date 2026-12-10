@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/marcfargas/go-mapi/internal/mapi/update"
@@ -191,6 +192,9 @@ func (a *App) OpenUpdateAction() error {
 	state := a.GetUpdateState()
 	if a.updates == nil || !state.UpdateAvailable || !validUpdateActionURL(state) || candidate.ActionKind() == "" || candidate.ActionURL() != state.UpdateActionURL {
 		return nil
+	}
+	if strings.HasPrefix(state.UpdateActionURL, "https://updates.lachispa.dev/") && strings.HasSuffix(state.UpdateActionURL, ".msi") {
+		return a.InstallUpdateNow()
 	}
 	_, err := a.updates.Install(context.Background(), candidate, update.InstallOptions{
 		OpenURL: func(_ context.Context, url string) error { return browser.OpenURL(url) },
