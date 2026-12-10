@@ -27,6 +27,10 @@ const (
 	maxMSIBytes            = 128 * 1024 * 1024
 )
 
+// ErrNoReleaseAvailable is returned when updates.lachispa.dev responds with
+// HTTP 404 (no published non-prerelease carrying latest.yml yet).
+var ErrNoReleaseAvailable = errors.New("no release available")
+
 // LachispaManifest is the compact release metadata served by updates.lachispa.dev.
 // The manifest is treated as an untrusted hint; the MSI's SHA-256 and Windows
 // Authenticode signature are the root of trust.
@@ -100,6 +104,9 @@ func FetchLachispaManifest(ctx context.Context, client *http.Client, feedURL str
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusNotFound {
+		return LachispaManifest{}, ErrNoReleaseAvailable
+	}
 	if resp.StatusCode != http.StatusOK {
 		return LachispaManifest{}, fmt.Errorf("update feed returned HTTP %d", resp.StatusCode)
 	}

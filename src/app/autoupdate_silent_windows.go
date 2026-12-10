@@ -53,6 +53,10 @@ func runSilentAutoUpdate(ctx context.Context) error {
 	feedURL := update.DefaultLachispaFeedURL
 	client := &http.Client{Timeout: 30 * time.Second}
 	manifest, err := update.FetchLachispaManifest(ctx, client, feedURL)
+	if errors.Is(err, update.ErrNoReleaseAvailable) {
+		logInfo("autoupdate: no published stable release available yet")
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("autoupdate: fetch manifest: %w", err)
 	}

@@ -97,6 +97,24 @@ func (e *Engine) fetchTarget(ctx context.Context, installedVersion, track string
 	return data, nil
 }
 func (e *Engine) checkApp(ctx context.Context, r CheckRequest) (AppOffer, error) {
+	if strings.EqualFold(strings.TrimRight(e.config.MetadataOrigin, "/"), "https://updates.lachispa.dev") {
+		manifest, err := FetchLachispaManifest(ctx, e.config.Client, DefaultLachispaFeedURL)
+		if errors.Is(err, ErrNoReleaseAvailable) {
+			return AppOffer{Channel: r.Channel, Available: false}, nil
+		}
+		if err != nil {
+			return AppOffer{}, err
+		}
+		newer, err := IsNewerVersion(r.InstalledVersion, manifest.Version)
+		if err != nil {
+			return AppOffer{}, err
+		}
+		offer := AppOffer{Channel: r.Channel, Available: newer, Version: manifest.Version}
+		if newer {
+			offer.ReleaseURL = manifest.MSIURL
+		}
+		return offer, nil
+	}
 	request := appRequest{Schema: appCheckSchema, AppVersion: r.InstalledVersion, InterceptorVersion: r.Installed["interceptor"], DistributionChannel: r.Channel, ReleaseTrack: r.Track, OS: "windows", Architecture: "x64"}
 	body, err := json.Marshal(request)
 	if err != nil {
