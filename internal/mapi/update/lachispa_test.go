@@ -10,6 +10,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
+
+	"github.com/marcfargas/go-mapi/internal/mapi"
 )
 
 func TestFetchAndDownloadVerifiedMSI(t *testing.T) {
@@ -148,5 +151,66 @@ func TestFetchLachispaManifestForVersionChannels(t *testing.T) {
 	m, err = FetchLachispaManifestForVersion(context.Background(), srv.Client(), srv.URL, "4.0.0")
 	if err != nil || m.Version != "4.0.0" {
 		t.Fatalf("stable stays on latest = %+v, %v; want 4.0.0", m, err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestEngineCheckRunsOnEvenMajorPrereleaseForLachispa(t *testing.T) {
+	sumHex := hex.EncodeToString(make([]byte, 32))
+	var srv *httptest.Server
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/marcfargas/go-mapi/desktop/edge.yml" {
+			w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
+			_, _ = fmt.Fprintf(w, "schema: %s\nversion: 4.0.0-edge.4\nmsiUrl: https://updates.lachispa.dev/marcfargas/go-mapi/desktop/go-mapi-4.0.0-edge.4-x64.msi\nsha256: %s\nsizeBytes: 1234\n",
+				LachispaManifestSchema, sumHex)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	// Route https://updates.lachispa.dev requests to our local test TLS server.
+	client := srv.Client()
+	origTransport := client.Transport
+	client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		cloned := req.Clone(req.Context())
+		cloned.URL.Scheme = "https"
+		cloned.URL.Host = srv.Listener.Addr().String()
+		return origTransport.RoundTrip(cloned)
+	})
+
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+	eng, err := NewEngine(Config{
+		SKU:             App,
+		MetadataOrigin:  DefaultLachispaOrigin,
+		Client:          client,
+		Now:             func() time.Time { return now },
+		SuccessInterval: 24 * time.Hour,
+	})
+	if err != nil {
+		t.Fatalf("NewEngine: %v", err)
+	}
+	res, err := eng.Check(context.Background(), CheckRequest{
+		Enabled:          true,
+		Force:            true,
+		InstalledVersion: "4.0.0-edge.3",
+		Channel:          "standalone",
+		UpdateChannel:    LachispaChannelEdge,
+		Track:            mapi.ReleaseTrack("4.0.0-edge.3"), // "" for even-major prerelease
+	})
+	if err != nil {
+		t.Fatalf("Engine.Check: %v", err)
+	}
+	if !res.Checked {
+		t.Fatal("expected res.Checked == true for 4.0.0-edge.3 against updates.lachispa.dev")
+	}
+	if res.State.LastAttemptAt.IsZero() {
+		t.Fatal("expected LastAttemptAt to be populated")
+	}
+	if !res.Available || res.App.Version != "4.0.0-edge.4" {
+		t.Fatalf("got offer %+v (Available=%v), want 4.0.0-edge.4", res.App, res.Available)
 	}
 }
