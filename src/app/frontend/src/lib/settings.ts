@@ -23,6 +23,7 @@ import {
   GetPausedState,
   GetUpdateState,
   CheckForUpdatesNow,
+  SetUpdateChannel,
   GetStartupState,
   SetAutostartEnabled,
   OpenStartupSettings,
@@ -33,6 +34,7 @@ export type AppSettings = main.AppSettings;
 export type SettingsLoadResult = main.SettingsLoadResult;
 export type StartupState = main.StartupState;
 export type Mode = 'manual' | 'auto-draft';
+export type UpdateChannel = 'stable' | 'edge';
 export type ErrorCategory = 'signed-out' | 'network' | 'gmail' | 'queue';
 
 export interface AutoDraftResult {
@@ -165,6 +167,11 @@ export async function checkForUpdatesNow(): Promise<void> {
   } catch {
     // Transient failures stay silent to the user.
   }
+}
+
+/** Switch release channel ("stable" | "edge"), persist, and trigger a fresh check. */
+export async function setUpdateChannel(channel: UpdateChannel): Promise<void> {
+  await SetUpdateChannel(channel);
 }
 
 /**

@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/marcfargas/go-mapi/internal/mapi/update"
 )
 
 // AppSettings is the persisted per-user settings for go-mapi. Phase 9 ships
@@ -29,6 +32,7 @@ type AppSettings struct {
 	AutostartEnabled    bool   `json:"autostart_enabled"`           // user preference; default enabled
 	DefaultAppsPrompted bool   `json:"default_apps_prompted"`       // inert legacy preference; retained for settings compatibility
 	UpdateChecksEnabled bool   `json:"update_checks_enabled"`       // D-08 default enabled
+	UpdateChannel       string `json:"update_channel,omitempty"`    // "stable" | "edge"
 	LastUpdateCheck     string `json:"last_update_check,omitempty"` // RFC3339, "" = never checked
 }
 
@@ -50,6 +54,21 @@ type SettingsLoadResult struct {
 }
 
 const defaultMode = "manual"
+
+func defaultUpdateChannel() string {
+	if update.IsPrereleaseVersion(Version) {
+		return update.LachispaChannelEdge
+	}
+	return update.LachispaChannelStable
+}
+
+func normalizeUpdateChannel(raw string) (string, bool) {
+	ch := strings.ToLower(strings.TrimSpace(raw))
+	if ch == "" || ch == update.LachispaChannelStable || ch == update.LachispaChannelEdge {
+		return ch, true
+	}
+	return "", false
+}
 
 // defaultAppSettings returns the settings used on first run, corrupt file,
 // or any other fallback path. Keeping this one builder means every fallback
@@ -89,6 +108,7 @@ func loadSettings() SettingsLoadResult {
 		AutostartEnabled    *bool  `json:"autostart_enabled"`
 		DefaultAppsPrompted bool   `json:"default_apps_prompted"`
 		UpdateChecksEnabled *bool  `json:"update_checks_enabled"`
+		UpdateChannel       string `json:"update_channel"`
 		LastUpdateCheck     string `json:"last_update_check"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -96,6 +116,10 @@ func loadSettings() SettingsLoadResult {
 	}
 	if raw.Mode != "manual" && raw.Mode != "auto-draft" {
 		return invalidSettingsResult("invalid-mode", path, fmt.Sprintf("Unsupported mode %q; choose manual or auto-draft", raw.Mode))
+	}
+	channel, ok := normalizeUpdateChannel(raw.UpdateChannel)
+	if !ok {
+		return invalidSettingsResult("invalid-update-channel", path, fmt.Sprintf("Unsupported update channel %q; choose stable or edge", raw.UpdateChannel))
 	}
 	out := defaultAppSettings()
 	out.Mode = raw.Mode
@@ -106,6 +130,7 @@ func loadSettings() SettingsLoadResult {
 	if raw.UpdateChecksEnabled != nil {
 		out.UpdateChecksEnabled = *raw.UpdateChecksEnabled
 	}
+	out.UpdateChannel = channel
 	out.LastUpdateCheck = raw.LastUpdateCheck
 	return SettingsLoadResult{Settings: out}
 }

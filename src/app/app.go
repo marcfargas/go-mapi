@@ -744,6 +744,11 @@ func (a *App) saveSettingsAdmitted(s AppSettings) error {
 	if s.Mode != "manual" && s.Mode != "auto-draft" {
 		return fmt.Errorf("SaveSettings: invalid mode %q", s.Mode)
 	}
+	ch, ok := normalizeUpdateChannel(s.UpdateChannel)
+	if !ok {
+		return fmt.Errorf("SaveSettings: invalid update channel %q", s.UpdateChannel)
+	}
+	s.UpdateChannel = ch
 	a.settingsMu.Lock()
 	if err := saveSettings(s); err != nil {
 		a.settingsMu.Unlock()
@@ -796,10 +801,15 @@ const updateStatusRefreshInterval = time.Minute
 // fully initialised yet, CurrentVersion falls back to main.Version.
 func (a *App) GetUpdateState() UpdateState {
 	if state := a.updateState.Load(); state != nil {
-		return publicUpdateState(*state)
+		snap := *state
+		if snap.UpdateChannel == "" {
+			snap.UpdateChannel = a.effectiveUpdateChannel()
+		}
+		return publicUpdateState(snap)
 	}
 	return publicUpdateState(UpdateState{
 		CurrentVersion: Version,
+		UpdateChannel:  a.effectiveUpdateChannel(),
 	})
 }
 
@@ -825,6 +835,18 @@ func (a *App) isUpdateChecksEnabled() bool {
 	a.settingsMu.RLock()
 	defer a.settingsMu.RUnlock()
 	return a.settings.UpdateChecksEnabled
+}
+
+// effectiveUpdateChannel returns the user's configured update channel
+// ("stable" or "edge"), falling back to the build's default channel.
+func (a *App) effectiveUpdateChannel() string {
+	a.settingsMu.RLock()
+	ch := a.settings.UpdateChannel
+	a.settingsMu.RUnlock()
+	if normalized, ok := normalizeUpdateChannel(ch); ok && normalized != "" {
+		return normalized
+	}
+	return defaultUpdateChannel()
 }
 
 // lastUpdateCheckValue reads the persisted LastUpdateCheck under the
@@ -884,18 +906,19 @@ func (a *App) checkUpdates(ctx context.Context, force bool) error {
 	if a.updateObservation != nil {
 		channel, interceptor = a.updateObservation()
 	}
+	updateChannel := a.effectiveUpdateChannel()
 	result, err := a.updates.Check(ctx, update.CheckRequest{
 		Enabled: enabled, Force: force, State: a.updateCheckState,
 		InstalledVersion: version,
 		Installed:        map[string]string{"app": version, "interceptor": interceptor},
-		Channel:          channel, Track: mapi.ReleaseTrack(version),
+		Channel:          channel, UpdateChannel: updateChannel, Track: mapi.ReleaseTrack(version),
 	})
 	if !result.Checked {
 		a.syncUpdateEnabledIntoState(enabled)
 		return err
 	}
 	a.updateCheckState = result.State
-	state := UpdateState{CurrentVersion: version, Enabled: enabled,
+	state := UpdateState{CurrentVersion: version, Enabled: enabled, UpdateChannel: updateChannel,
 		LastCheckedAt: result.State.LastAttemptAt.UTC().Format(time.RFC3339),
 	}
 	if !result.State.LastSuccessAt.IsZero() {
@@ -932,6 +955,7 @@ func (a *App) applyUpdateCheckResult(newState UpdateState, fetchErr error) {
 		LastSuccessfulAt:           newState.LastSuccessfulAt,
 		DistributionChannel:        newState.DistributionChannel,
 		Enabled:                    newState.Enabled,
+		UpdateChannel:              newState.UpdateChannel,
 		LatestVersion:              newState.LatestVersion,
 		LatestReleaseURL:           newState.LatestReleaseURL,
 		UpdateAvailable:            newState.UpdateAvailable,
@@ -994,6 +1018,21 @@ func (a *App) syncUpdateEnabledIntoState(enabled bool) {
 		return
 	}
 	prior.Enabled = enabled
+	a.updateState.Store(&prior)
+	if a.updateStateEmitter != nil {
+		a.updateStateEmitter(publicUpdateState(prior))
+	}
+}
+
+func (a *App) syncUpdateChannelIntoState(channel string) {
+	prior := UpdateState{CurrentVersion: Version}
+	if cached := a.updateState.Load(); cached != nil {
+		prior = *cached
+	}
+	if prior.UpdateChannel == channel {
+		return
+	}
+	prior.UpdateChannel = channel
 	a.updateState.Store(&prior)
 	if a.updateStateEmitter != nil {
 		a.updateStateEmitter(publicUpdateState(prior))

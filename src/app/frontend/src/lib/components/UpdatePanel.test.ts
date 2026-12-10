@@ -3,9 +3,15 @@ import { fireEvent, render } from '@testing-library/svelte';
 import UpdatePanel from './UpdatePanel.svelte';
 import type { UpdateState } from '../settings';
 
-const { openUpdateAction } = vi.hoisted(() => ({ openUpdateAction: vi.fn() }));
+const { openUpdateAction, setUpdateChannelMock } = vi.hoisted(() => ({
+  openUpdateAction: vi.fn(),
+  setUpdateChannelMock: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('../../../wailsjs/go/main/App', () => ({ OpenUpdateAction: openUpdateAction }));
-vi.mock('../settings', () => ({ checkForUpdatesNow: vi.fn() }));
+vi.mock('../settings', () => ({
+  checkForUpdatesNow: vi.fn(),
+  setUpdateChannel: setUpdateChannelMock,
+}));
 
 function state(overrides: Partial<UpdateState> = {}): UpdateState {
   return {
@@ -44,5 +50,22 @@ describe('UpdatePanel channel guidance', () => {
     const { getByText, queryByText } = render(UpdatePanel, { props: { update, componentsHealthy: false, onClose: vi.fn() } });
     expect(getByText('Need attention — see the main window')).toBeInTheDocument();
     expect(queryByText('compatible')).toBeNull();
+  });
+
+  it('allows switching between stable and edge release channels on standalone installs', async () => {
+    setUpdateChannelMock.mockClear();
+    const update = state({ distributionChannel: 'standalone', updateChannel: 'stable' });
+    const { getByLabelText } = render(UpdatePanel, { props: { update, onClose: vi.fn() } });
+    const select = getByLabelText('Release channel') as HTMLSelectElement;
+    expect(select.value).toBe('stable');
+    await fireEvent.change(select, { target: { value: 'edge' } });
+    expect(setUpdateChannelMock).toHaveBeenCalledWith('edge');
+  });
+
+  it('hides release channel selector for Store and machine-managed installs', () => {
+    const storeView = render(UpdatePanel, { props: { update: state({ distributionChannel: 'store' }), onClose: vi.fn() } });
+    expect(storeView.queryByLabelText('Release channel')).toBeNull();
+    const machineView = render(UpdatePanel, { props: { update: state({ distributionChannel: 'machine' }), onClose: vi.fn() } });
+    expect(machineView.queryByLabelText('Release channel')).toBeNull();
   });
 });

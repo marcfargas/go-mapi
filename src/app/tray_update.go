@@ -127,6 +127,35 @@ func (a *App) SetUpdateChecksEnabled(enabled bool) error {
 	return a.setUpdateChecksEnabled(enabled)
 }
 
+// SetUpdateChannel switches between "stable" and "edge" release channels,
+// persists the choice to settings.json, updates cached UpdateState, and
+// triggers an immediate update check so the UI reflects the new channel.
+func (a *App) SetUpdateChannel(channel string) error {
+	normalized, ok := normalizeUpdateChannel(channel)
+	if !ok || normalized == "" {
+		return fmt.Errorf("settings: invalid update channel %q", channel)
+	}
+	finish, err := a.beginMachineOperation(context.Background())
+	if err != nil {
+		return err
+	}
+	a.settingsMu.Lock()
+	a.settings.UpdateChannel = normalized
+	s := a.settings
+	a.settingsMu.Unlock()
+	if err := saveSettings(s); err != nil {
+		finish()
+		return fmt.Errorf("settings: persist update-channel: %w", err)
+	}
+	a.syncUpdateChannelIntoState(normalized)
+	a.signalTrayRefresh()
+	finish()
+	if a.updates != nil {
+		_ = a.CheckForUpdatesNow()
+	}
+	return nil
+}
+
 // runTrayManualUpdateCheck is the tray-goroutine wrapper around
 // CheckForUpdatesNow (D-06). It ensures:
 //

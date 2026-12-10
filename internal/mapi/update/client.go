@@ -97,8 +97,8 @@ func (e *Engine) fetchTarget(ctx context.Context, installedVersion, track string
 	return data, nil
 }
 func (e *Engine) checkApp(ctx context.Context, r CheckRequest) (AppOffer, error) {
-	if strings.EqualFold(strings.TrimRight(e.config.MetadataOrigin, "/"), "https://updates.lachispa.dev") {
-		manifest, err := FetchLachispaManifest(ctx, e.config.Client, DefaultLachispaFeedURL)
+	if strings.EqualFold(strings.TrimRight(e.config.MetadataOrigin, "/"), DefaultLachispaOrigin) {
+		manifest, err := FetchLachispaManifestForChannel(ctx, e.config.Client, e.config.MetadataOrigin, r.UpdateChannel, r.InstalledVersion)
 		if errors.Is(err, ErrNoReleaseAvailable) {
 			return AppOffer{Channel: r.Channel, Available: false}, nil
 		}

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and draft (e.g. v4.0.0-rc.1 or v4.0.0)"
+        description: "Release tag to build and draft (e.g. v4.0.0-edge.1 or v4.0.0)"
         required: true
         type: string
       prerelease:
@@ -31,10 +31,18 @@ jobs:
         run: |
           $tag = '${{ inputs.tag }}'.Trim()
           if ($tag -notmatch '^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$') {
-            throw "Invalid release tag '$tag' (expected vMajor.Minor.Patch)"
+            throw "Invalid release tag '$tag' (expected vMajor.Minor.Patch or vMajor.Minor.Patch-edge.N)"
           }
+          $ver = $Matches[1]
+          $isPrerelease = ('${{ inputs.prerelease }}' -eq 'true') -or ($ver -match '-')
+          if ($isPrerelease -and $tag -notmatch '^v\d+\.\d+\.\d+-edge\.\d+$') {
+            throw "Prerelease tag '$tag' must match vMajor.Minor.Patch-edge.N so updates.lachispa.dev serves it on the edge channel."
+          }
+          $manifestName = if ($isPrerelease) { 'edge.yml' } else { 'latest.yml' }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "version=$($Matches[1])" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "is_prerelease=$($isPrerelease.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "manifest_name=$manifestName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - uses: actions/checkout@v4
         with:
@@ -118,11 +126,12 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
-      - name: Verify MSI signature, generate latest.yml and SHA256SUMS.txt
+      - name: Verify MSI signature, generate update manifest and SHA256SUMS.txt
         shell: pwsh
         run: |
           $ver = '${{ steps.meta.outputs.version }}'
           $tag = '${{ steps.meta.outputs.tag }}'
+          $manifestName = '${{ steps.meta.outputs.manifest_name }}'
           $msiName = "go-mapi-$ver-x64.msi"
           $msiPath = Join-Path release/msi $msiName
           $sig = Get-AuthenticodeSignature $msiPath
@@ -142,7 +151,7 @@ jobs:
             "sizeBytes: $size"
             "releaseNotesUrl: https://updates.lachispa.dev/marcfargas/go-mapi/desktop/releases/$tag"
             "publishedAt: $publishedAt"
-          ) | Set-Content -Encoding utf8NoBOM -LiteralPath release/msi/latest.yml
+          ) | Set-Content -Encoding utf8NoBOM -LiteralPath (Join-Path release/msi $manifestName)
 
       - name: Create draft GitHub Release
         env:
@@ -151,11 +160,12 @@ jobs:
         run: |
           $tag = '${{ steps.meta.outputs.tag }}'
           $ver = '${{ steps.meta.outputs.version }}'
+          $manifestName = '${{ steps.meta.outputs.manifest_name }}'
           $flags = @('--draft', '--title', "go-mapi $tag")
-          if ('${{ inputs.prerelease }}' -eq 'true') { $flags += '--prerelease' }
+          if ('${{ steps.meta.outputs.is_prerelease }}' -eq 'true') { $flags += '--prerelease' }
           gh release create $tag `
             "release/msi/go-mapi-$ver-x64.msi" `
-            "release/msi/latest.yml" `
+            "release/msi/$manifestName" `
             "release/msi/SHA256SUMS.txt" `
             @flags `
             --generate-notes
