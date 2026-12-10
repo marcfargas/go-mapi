@@ -13,7 +13,7 @@
       "queueProtocol": "queue-v1",
       "requires": {
         "component": "interceptor",
-        "minInclusive": "4.0.0"
+        "minInclusive": "4.0.0-0"
       }
     },
     "interceptor": {
@@ -32,7 +32,7 @@
       "queueProtocol": "queue-v1",
       "requires": {
         "component": "app",
-        "minInclusive": "4.0.0",
+        "minInclusive": "4.0.0-0",
         "maxExclusive": "7.0.0"
       }
     }

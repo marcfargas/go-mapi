@@ -23,7 +23,7 @@ var AppDistribution = ""
 
 // RequiredInterceptorMin/Max are compiled from the app record in
 // components.json. They are independent from the interceptor's own version.
-var RequiredInterceptorMin = "4.0.0"
+var RequiredInterceptorMin = "4.0.0-0"
 var RequiredInterceptorMax = ""
 
 func main() {

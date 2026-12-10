@@ -15,7 +15,7 @@
 #define GO_MAPI_VERSION "0.0.0-dev"
 #endif
 #ifndef GO_MAPI_REQUIRED_APP_MIN
-#define GO_MAPI_REQUIRED_APP_MIN "4.0.0"
+#define GO_MAPI_REQUIRED_APP_MIN "4.0.0-0"
 #endif
 #ifndef GO_MAPI_REQUIRED_APP_MAX
 #define GO_MAPI_REQUIRED_APP_MAX ""
