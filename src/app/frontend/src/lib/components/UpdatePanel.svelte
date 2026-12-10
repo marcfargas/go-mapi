@@ -35,6 +35,11 @@
 
   let checking = $state(false);
   let switchingChannel = $state(false);
+  let updating = $state(false);
+
+  const isDirectMSIUpdate = $derived(
+    Boolean(update.updateActionUrl?.toLowerCase().endsWith('.msi')),
+  );
 
   const activeChannel = $derived<UpdateChannel>(
     update.updateChannel === 'edge' ? 'edge' : 'stable',
@@ -59,8 +64,14 @@
     }
   }
 
-  function openUpdateAction() {
-    if (update.updateActionUrl && update.updateAvailable) void OpenUpdateAction();
+  async function openUpdateAction() {
+    if (!update.updateActionUrl || !update.updateAvailable || updating) return;
+    updating = true;
+    try {
+      await OpenUpdateAction();
+    } finally {
+      updating = false;
+    }
   }
 
   async function handleCheckNow() {
@@ -116,6 +127,8 @@
         </p>
         {#if update.distributionChannel === 'store'}
           <p>Use Microsoft Store to update this installation.</p>
+        {:else if isDirectMSIUpdate}
+          <p>Download, verify, and install the signed update automatically (Windows will ask for administrator approval).</p>
         {:else}
           <p>Open the download page and start the installer when you're ready.</p>
         {/if}
@@ -125,8 +138,9 @@
             type="button"
             class="primary link"
             onclick={openUpdateAction}
+            disabled={updating}
           >
-            {update.updateActionLabel || 'Open update channel'}
+            {updating ? 'Updating…' : (update.updateActionLabel || (isDirectMSIUpdate ? 'Update now' : 'Open update channel'))}
           </button>
         </div>
         {/if}

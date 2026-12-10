@@ -37,7 +37,11 @@ func effectiveUpdateState(raw UpdateState, channel string, machine publicMachine
 		}
 		if state.UpdateAvailable && state.InstallerURL != "" {
 			state.UpdateActionURL = state.InstallerURL
-			state.UpdateActionLabel = "Open download page"
+			if strings.HasSuffix(strings.ToLower(state.InstallerURL), ".msi") {
+				state.UpdateActionLabel = "Update now"
+			} else {
+				state.UpdateActionLabel = "Open download page"
+			}
 		}
 	case "store":
 		// Store users use their established Store channel; a standalone

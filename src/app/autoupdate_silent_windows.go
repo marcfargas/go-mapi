@@ -101,42 +101,39 @@ func runSilentAutoUpdate(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("autoupdate: prepare staging dir: %w", err)
 	}
+	// Clean up any previously staged MSIs from earlier auto-update runs.
+	if entries, err := os.ReadDir(stageDir); err == nil {
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(strings.ToLower(entry.Name()), ".msi") {
+				_ = os.Remove(filepath.Join(stageDir, entry.Name()))
+			}
+		}
+	}
 	downloadClient := &http.Client{Timeout: 5 * time.Minute}
 	msiPath, err := update.DownloadVerifiedMSI(ctx, downloadClient, manifest, stageDir, update.VerifyAuthenticode)
 	if err != nil {
 		return fmt.Errorf("autoupdate: download/verify msi: %w", err)
 	}
-	defer os.Remove(msiPath)
 
 	msiexecPath, err := trustedMSIExecPath()
 	if err != nil {
+		_ = os.Remove(msiPath)
 		return fmt.Errorf("autoupdate: resolve msiexec: %w", err)
 	}
 	logPath := filepath.Join(filepath.Dir(stageDir), "update.log")
-	cmd := exec.CommandContext(ctx, msiexecPath,
+	cmd := exec.Command(msiexecPath,
 		"/i", msiPath,
 		"/qn",
 		"/norestart",
 		"REBOOT=ReallySuppress",
 		"/l*v", logPath,
 	)
-	runErr := cmd.Run()
-	if runErr == nil {
-		logInfo("autoupdate: installed %s cleanly", manifest.Version)
-		return nil
+	if err := cmd.Start(); err != nil {
+		_ = os.Remove(msiPath)
+		return fmt.Errorf("autoupdate: start msiexec: %w", err)
 	}
-	var exitErr *exec.ExitError
-	if errors.As(runErr, &exitErr) {
-		switch exitErr.ExitCode() {
-		case msiExitSuccess, msiExitRebootRequired:
-			logInfo("autoupdate: installed %s (exit=%d, reboot optional)", manifest.Version, exitErr.ExitCode())
-			return nil
-		case msiExitBusy:
-			logInfo("autoupdate: Windows Installer busy (1618); will retry next run")
-			return nil
-		}
-	}
-	return fmt.Errorf("autoupdate: msiexec failed: %w", runErr)
+	logInfo("autoupdate: launched silent MSI upgrade to %s (pid=%d)", manifest.Version, cmd.Process.Pid)
+	return nil
 }
 
 // runInteractiveUACUpdate implements the in-app 1-click "Update now" button:

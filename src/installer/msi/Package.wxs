@@ -148,9 +148,9 @@
       </Component>
     </ComponentGroup>
 
-    <!-- Declarative SYSTEM Scheduled Task for automated updates via WixQuietExec -->
+    <!-- Declarative SYSTEM Scheduled Task for hourly background auto-updates via WixQuietExec -->
     <SetProperty Id="CreateAutoUpdateTask"
-                 Value="&quot;[System64Folder]schtasks.exe&quot; /Create /TN &quot;go-mapi Auto Update&quot; /RU SYSTEM /SC DAILY /ST 03:00 /RL HIGHEST /F /TR &quot;\&quot;[INSTALLFOLDER]go-mapi.exe\&quot; --update-check-silent&quot;"
+                 Value="&quot;[System64Folder]schtasks.exe&quot; /Create /TN &quot;go-mapi Auto Update&quot; /RU SYSTEM /SC HOURLY /MO 1 /RL HIGHEST /F /TR &quot;\&quot;[INSTALLFOLDER]go-mapi.exe\&quot; --update-check-silent&quot;"
                  Before="CreateAutoUpdateTask"
                  Sequence="execute" />
     <CustomAction Id="CreateAutoUpdateTask"
