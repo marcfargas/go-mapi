@@ -9,7 +9,8 @@
       ProductVersion=$(ProductVersion);
       SourceAppExe=$(SourceAppExe);
       SourceX64=$(SourceX64);
-      SourceX86=$(SourceX86)
+      SourceX86=$(SourceX86);
+      SourceArm64=$(SourceArm64)
     </DefineConstants>
   </PropertyGroup>
   <ItemGroup>

@@ -13,6 +13,8 @@ param(
     [string]$X64DllPath,
     [Parameter(Mandatory)]
     [string]$X86DllPath,
+    [Parameter(Mandatory)]
+    [string]$Arm64DllPath,
     [string]$OutputDir = (Join-Path $PSScriptRoot '..\..\..\release\msi')
 )
 
@@ -27,7 +29,7 @@ function ConvertTo-MsiVersion([string]$SemVer) {
     return "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
 }
 
-foreach ($p in @($AppExePath, $X64DllPath, $X86DllPath)) {
+foreach ($p in @($AppExePath, $X64DllPath, $X86DllPath, $Arm64DllPath)) {
     if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
         throw "Required payload missing: $p"
     }
@@ -50,6 +52,7 @@ $args = @(
     "-p:SourceAppExe=$([System.IO.Path]::GetFullPath($AppExePath))",
     "-p:SourceX64=$([System.IO.Path]::GetFullPath($X64DllPath))",
     "-p:SourceX86=$([System.IO.Path]::GetFullPath($X86DllPath))",
+    "-p:SourceArm64=$([System.IO.Path]::GetFullPath($Arm64DllPath))",
     "-p:OutDir=$resolvedOut\"
 )
 
