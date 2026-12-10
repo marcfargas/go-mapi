@@ -89,7 +89,7 @@ func TestVersionMismatchIsPrePublicationAndAppVisible(t *testing.T) {
 			t.Errorf("app health reader missing %q", want)
 		}
 	}
-	if !strings.Contains(frontend, "componentHealth.issues") || !strings.Contains(frontend, "issue.action") {
+	if !strings.Contains(frontend, "componentHealth.issues") || !strings.Contains(frontend, "issue.message") {
 		t.Error("frontend does not render persistent multi-issue component health")
 	}
 }
