@@ -36,6 +36,10 @@ sandbox-smoke:
     pwsh -NoProfile -File tests/sandbox/run.ps1 -Smoke
 
 [positional-arguments]
+sandbox-verify-msi input_dir:
+    pwsh -NoProfile -Command "Copy-Item -Force tests/sandbox/verify-single-msi.ps1 '{{input_dir}}/verify-single-msi.ps1'; & tests/sandbox/run.ps1 -InputDirectory '{{input_dir}}' -ScriptPath verify-single-msi.ps1 -RunAs System -TimeoutSeconds 420"
+
+[positional-arguments]
 sandbox-test *args:
     pwsh -NoProfile -File tests/sandbox/run.ps1 "$@"
 

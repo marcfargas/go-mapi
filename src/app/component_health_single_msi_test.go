@@ -28,7 +28,7 @@ func TestComponentHealthAcceptsAndClearsStaleARM64WarningOnSingleMSI(t *testing.
 		t.Fatal(err)
 	}
 	staleWarning := `{
-  "schema": "component-version-mismatch-v1",
+  "schema": "go-mapi-component-version-mismatch-v1",
   "createdAt": "2026-12-10T15:39:18Z",
   "action": "update-app",
   "interceptor": {
@@ -55,5 +55,42 @@ func TestComponentHealthAcceptsAndClearsStaleARM64WarningOnSingleMSI(t *testing.
 	}
 	if _, err := os.Stat(warnPath); !os.IsNotExist(err) {
 		t.Fatalf("expected stale warning file to be removed, stat err = %v", err)
+	}
+}
+
+func TestHasColocatedSingleMSIEdgeCases(t *testing.T) {
+	dir := t.TempDir()
+	probe := componentHealthProbe{appVersion: "", exeDir: dir}
+	if probe.hasColocatedSingleMSI() {
+		t.Fatal("empty appVersion must not report colocated single-MSI")
+	}
+
+	probe.appVersion = "4.0.1"
+	if probe.hasColocatedSingleMSI() {
+		t.Fatal("missing interceptor dirs must not report colocated single-MSI")
+	}
+
+	// Only AMD64 present, missing x86 -> false.
+	amd64Dir := filepath.Join(dir, "interceptor", "4.0.1", "AMD64")
+	if err := os.MkdirAll(amd64Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(amd64Dir, "go-mapi.dll"), []byte("stub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if probe.hasColocatedSingleMSI() {
+		t.Fatal("missing x86 DLL must not report colocated single-MSI")
+	}
+
+	// Add x86 -> true.
+	x86Dir := filepath.Join(dir, "interceptor", "4.0.1", "x86")
+	if err := os.MkdirAll(x86Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(x86Dir, "go-mapi.dll"), []byte("stub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !probe.hasColocatedSingleMSI() {
+		t.Fatal("expected colocated single-MSI once both AMD64 and x86 DLLs exist")
 	}
 }
