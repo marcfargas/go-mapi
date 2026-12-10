@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/marcfargas/go-mapi/internal/mapi/update"
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -89,7 +90,14 @@ func runSilentAutoUpdate(ctx context.Context) error {
 		return nil
 	}
 
-	stageDir, err := secureAdminStageTree("update-stage")
+	programData, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
+	if err != nil || programData == "" {
+		programData = os.Getenv("ProgramData")
+	}
+	if programData == "" {
+		return errors.New("autoupdate: ProgramData path is unavailable")
+	}
+	stageDir, err := secureAdminStageTree(programData, "go-mapi", "update-stage")
 	if err != nil {
 		return fmt.Errorf("autoupdate: prepare staging dir: %w", err)
 	}
