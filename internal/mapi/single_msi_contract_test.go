@@ -41,6 +41,8 @@ func TestSingleMSIContract(t *testing.T) {
 		"go-mapi-service",
 		"AdminMigration",
 		"SuiteAppStop",
+		"DLLPathEx",
+		"MSIInstallOnWTS",
 	}
 	for _, token := range forbidden {
 		if strings.Contains(pkg, token) {

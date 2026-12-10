@@ -119,9 +119,6 @@
           <RegistryValue Name="DLLPath" Type="expandable"
                          Value="[INSTALLFOLDER]interceptor\$(var.ProductVersion)\%PROCESSOR_ARCHITECTURE%\go-mapi.dll"
                          KeyPath="yes" />
-          <RegistryValue Name="DLLPathEx" Type="expandable"
-                         Value="[INSTALLFOLDER]interceptor\$(var.ProductVersion)\%PROCESSOR_ARCHITECTURE%\go-mapi.dll" />
-          <RegistryValue Name="MSIInstallOnWTS" Type="integer" Value="1" />
         </RegistryKey>
       </Component>
 
