@@ -50,6 +50,9 @@ type UpdateState struct {
 	// can render the toggle state without reading settings themselves.
 	Enabled bool `json:"enabled"`
 
+	// UpdateChannel mirrors AppSettings.UpdateChannel ("stable" | "edge").
+	UpdateChannel string `json:"updateChannel,omitempty"`
+
 	// InterceptorLatestVersion and InterceptorUpdateAvailable are advisory
 	// component status only. They never authorize or trigger installation.
 	InterceptorLatestVersion   string `json:"interceptorLatestVersion"`

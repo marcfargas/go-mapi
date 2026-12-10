@@ -54,6 +54,8 @@ export function SetTrayIdle(arg1:string):Promise<void>;
 
 export function SetUpdateChecksEnabled(arg1:boolean):Promise<void>;
 
+export function SetUpdateChannel(arg1:string):Promise<void>;
+
 export function SignIn():Promise<void>;
 
 export function StartAdminRepair():Promise<void>;

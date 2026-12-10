@@ -20,7 +20,7 @@
 -->
 <script lang="ts">
   import { OpenUpdateAction } from '../../../wailsjs/go/main/App';
-  import { checkForUpdatesNow, type UpdateState } from '../settings';
+  import { checkForUpdatesNow, setUpdateChannel, type UpdateChannel, type UpdateState } from '../settings';
 
   interface Props {
     update: UpdateState;
@@ -34,6 +34,16 @@
   let { update, componentsHealthy = null, onClose }: Props = $props();
 
   let checking = $state(false);
+  let switchingChannel = $state(false);
+
+  const activeChannel = $derived<UpdateChannel>(
+    update.updateChannel === 'edge' ? 'edge' : 'stable',
+  );
+  const canSelectChannel = $derived(
+    update.distributionChannel !== 'machine' &&
+    update.distributionChannel !== 'unknown' &&
+    update.distributionChannel !== 'store',
+  );
 
   /** Render the last-checked timestamp in a user-friendly form. */
   const lastCheckedLabel = $derived(formatLastChecked(update.lastCheckedAt));
@@ -61,6 +71,18 @@
       await checkForUpdatesNow();
     } finally {
       checking = false;
+    }
+  }
+
+  async function handleChannelChange(e: Event) {
+    const value = (e.currentTarget as HTMLSelectElement).value;
+    if (value !== 'stable' && value !== 'edge') return;
+    if (switchingChannel) return;
+    switchingChannel = true;
+    try {
+      await setUpdateChannel(value);
+    } finally {
+      switchingChannel = false;
     }
   }
 </script>
@@ -122,6 +144,21 @@
       <dl class="status">
         <dt>Current version</dt>
         <dd>{update.currentVersion || 'unknown'}</dd>
+        {#if canSelectChannel}
+        <dt><label for="update-channel-select">Release channel</label></dt>
+        <dd>
+          <select
+            id="update-channel-select"
+            class="channel-select"
+            value={activeChannel}
+            onchange={handleChannelChange}
+            disabled={switchingChannel || checking}
+          >
+            <option value="stable">Stable</option>
+            <option value="edge">Edge (prerelease)</option>
+          </select>
+        </dd>
+        {/if}
         <dt>Last checked</dt>
         <dd>{lastCheckedLabel}</dd>
         <dt>Interceptor</dt>
@@ -247,6 +284,14 @@
   }
   .status dd {
     margin: 0;
+  }
+  .channel-select {
+    font: inherit;
+    padding: 0.2rem 0.45rem;
+    border: 1px solid var(--c-border);
+    border-radius: 4px;
+    background: white;
+    color: var(--c-text);
   }
   .default-note {
     font-size: 0.85rem;

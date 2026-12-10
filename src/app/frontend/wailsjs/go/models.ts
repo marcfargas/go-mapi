@@ -5,6 +5,7 @@ export namespace main {
 	    autostart_enabled: boolean;
 	    default_apps_prompted: boolean;
 	    update_checks_enabled: boolean;
+	    update_channel?: string;
 	    last_update_check?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -17,6 +18,7 @@ export namespace main {
 	        this.autostart_enabled = source["autostart_enabled"];
 	        this.default_apps_prompted = source["default_apps_prompted"];
 	        this.update_checks_enabled = source["update_checks_enabled"];
+	        this.update_channel = source["update_channel"];
 	        this.last_update_check = source["last_update_check"];
 	    }
 	}
@@ -95,6 +97,7 @@ export namespace main {
 	    updateActionUrl?: string;
 	    updateActionLabel?: string;
 	    enabled: boolean;
+	    updateChannel?: string;
 	    interceptorLatestVersion?: string;
 	    interceptorUpdateAvailable?: boolean;
 	    compatibility?: string;
@@ -118,6 +121,7 @@ export namespace main {
 	        this.updateActionUrl = source["updateActionUrl"];
 	        this.updateActionLabel = source["updateActionLabel"];
 	        this.enabled = source["enabled"];
+	        this.updateChannel = source["updateChannel"];
 	        this.interceptorLatestVersion = source["interceptorLatestVersion"];
 	        this.interceptorUpdateAvailable = source["interceptorUpdateAvailable"];
 	        this.compatibility = source["compatibility"];

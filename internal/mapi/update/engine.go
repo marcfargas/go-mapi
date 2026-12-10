@@ -126,6 +126,7 @@ type CheckRequest struct {
 	InstalledVersion string
 	Installed        map[string]string
 	Channel          string
+	UpdateChannel    string
 	Track            string
 	Accepted         ReplayState
 	Committed        ReplayState

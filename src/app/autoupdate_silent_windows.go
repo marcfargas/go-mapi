@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/marcfargas/go-mapi/internal/mapi/update"
@@ -34,6 +35,25 @@ func isPolicyDisabled(valueName string) bool {
 	return err == nil && val == 1
 }
 
+// policyUpdateChannel reads an optional REG_SZ UpdateChannel ("stable" | "edge")
+// override from HKLM\SOFTWARE\Policies\go-mapi. Empty means infer from Version.
+func policyUpdateChannel() string {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, goMapiPoliciesKeyPath, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer key.Close()
+	val, _, err := key.GetStringValue("UpdateChannel")
+	if err != nil {
+		return ""
+	}
+	ch := strings.ToLower(strings.TrimSpace(val))
+	if ch == update.LachispaChannelStable || ch == update.LachispaChannelEdge {
+		return ch
+	}
+	return ""
+}
+
 // runSilentAutoUpdate implements `go-mapi.exe --update-check-silent`, invoked
 // by the `go-mapi Auto Update` SYSTEM Scheduled Task.
 //
@@ -51,7 +71,7 @@ func runSilentAutoUpdate(ctx context.Context) error {
 	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
-	manifest, err := update.FetchLachispaManifestForVersion(ctx, client, update.DefaultLachispaOrigin, Version)
+	manifest, err := update.FetchLachispaManifestForChannel(ctx, client, update.DefaultLachispaOrigin, policyUpdateChannel(), Version)
 	if errors.Is(err, update.ErrNoReleaseAvailable) {
 		logInfo("autoupdate: no published release available yet")
 		return nil
@@ -121,7 +141,8 @@ func runInteractiveUACUpdate(ctx context.Context) error {
 	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
-	manifest, err := update.FetchLachispaManifestForVersion(ctx, client, update.DefaultLachispaOrigin, Version)
+	channel := loadSettings().Settings.UpdateChannel
+	manifest, err := update.FetchLachispaManifestForChannel(ctx, client, update.DefaultLachispaOrigin, channel, Version)
 	if err != nil {
 		return fmt.Errorf("update: fetch manifest: %w", err)
 	}

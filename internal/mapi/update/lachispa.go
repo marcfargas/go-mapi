@@ -28,6 +28,8 @@ const (
 	// EdgeLachispaFeedURL is the prerelease (v*-edge.*) manifest endpoint matching
 	// the lachispa-updater edge channel convention used across La Chispa apps.
 	EdgeLachispaFeedURL    = DefaultLachispaOrigin + "/marcfargas/go-mapi/desktop/edge.yml"
+	LachispaChannelStable  = "stable"
+	LachispaChannelEdge    = "edge"
 	LachispaManifestSchema = "go-mapi-update-v1"
 	maxManifestBytes       = 64 * 1024
 	maxMSIBytes            = 128 * 1024 * 1024
@@ -44,19 +46,28 @@ func IsPrereleaseVersion(raw string) bool {
 	return err == nil && v.Prerelease() != ""
 }
 
-// FetchLachispaManifestForVersion fetches the applicable update manifest from
-// updates.lachispa.dev for installedVersion:
-//   - Stable installs check /desktop/latest.yml only.
-//   - Prerelease installs check /desktop/edge.yml and also /desktop/latest.yml,
-//     returning whichever published release is newer so edge builds receive new
-//     edge releases and smoothly graduate to stable once released.
+// FetchLachispaManifestForVersion fetches the applicable update manifest using
+// the default channel inferred from installedVersion.
 func FetchLachispaManifestForVersion(ctx context.Context, client *http.Client, origin, installedVersion string) (LachispaManifest, error) {
+	return FetchLachispaManifestForChannel(ctx, client, origin, "", installedVersion)
+}
+
+// FetchLachispaManifestForChannel fetches the applicable update manifest from
+// updates.lachispa.dev for the requested channel ("stable", "edge", or "" to
+// infer from installedVersion):
+//   - "stable" checks /desktop/latest.yml only.
+//   - "edge" checks /desktop/edge.yml and /desktop/latest.yml, returning
+//     whichever published release is newer so edge builds receive new edge
+//     releases and smoothly graduate to stable once released.
+func FetchLachispaManifestForChannel(ctx context.Context, client *http.Client, origin, channel, installedVersion string) (LachispaManifest, error) {
 	base := strings.TrimRight(strings.TrimSpace(origin), "/")
 	if base == "" {
 		base = DefaultLachispaOrigin
 	}
 	latestURL := base + "/marcfargas/go-mapi/desktop/latest.yml"
-	if !IsPrereleaseVersion(installedVersion) {
+	ch := strings.ToLower(strings.TrimSpace(channel))
+	useEdge := ch == LachispaChannelEdge || (ch == "" && IsPrereleaseVersion(installedVersion))
+	if !useEdge {
 		return FetchLachispaManifest(ctx, client, latestURL)
 	}
 
