@@ -15,21 +15,74 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
 	"github.com/marcfargas/go-mapi/internal/mapi"
 )
 
 const (
-	// DefaultLachispaFeedURL is the canonical Cloudflare Worker release-proxy
-	// endpoint for go-mapi's single machine-wide MSI (served as text/yaml).
-	DefaultLachispaFeedURL = "https://updates.lachispa.dev/marcfargas/go-mapi/desktop/latest.yml"
+	// DefaultLachispaOrigin is the canonical Cloudflare Worker release-proxy origin.
+	DefaultLachispaOrigin = "https://updates.lachispa.dev"
+	// DefaultLachispaFeedURL is the stable release manifest endpoint for go-mapi's
+	// single machine-wide MSI (served as text/yaml).
+	DefaultLachispaFeedURL = DefaultLachispaOrigin + "/marcfargas/go-mapi/desktop/latest.yml"
+	// EdgeLachispaFeedURL is the prerelease (v*-edge.*) manifest endpoint matching
+	// the lachispa-updater edge channel convention used across La Chispa apps.
+	EdgeLachispaFeedURL    = DefaultLachispaOrigin + "/marcfargas/go-mapi/desktop/edge.yml"
 	LachispaManifestSchema = "go-mapi-update-v1"
 	maxManifestBytes       = 64 * 1024
 	maxMSIBytes            = 128 * 1024 * 1024
 )
 
 // ErrNoReleaseAvailable is returned when updates.lachispa.dev responds with
-// HTTP 404 (no published non-prerelease carrying latest.yml yet).
+// HTTP 404 (no published release carrying the requested manifest yet).
 var ErrNoReleaseAvailable = errors.New("no release available")
+
+// IsPrereleaseVersion reports whether raw is a valid SemVer prerelease
+// (e.g. "4.0.0-edge.1" or "4.0.0-rc.2").
+func IsPrereleaseVersion(raw string) bool {
+	v, err := semver.StrictNewVersion(strings.TrimPrefix(strings.TrimSpace(raw), "v"))
+	return err == nil && v.Prerelease() != ""
+}
+
+// FetchLachispaManifestForVersion fetches the applicable update manifest from
+// updates.lachispa.dev for installedVersion:
+//   - Stable installs check /desktop/latest.yml only.
+//   - Prerelease installs check /desktop/edge.yml and also /desktop/latest.yml,
+//     returning whichever published release is newer so edge builds receive new
+//     edge releases and smoothly graduate to stable once released.
+func FetchLachispaManifestForVersion(ctx context.Context, client *http.Client, origin, installedVersion string) (LachispaManifest, error) {
+	base := strings.TrimRight(strings.TrimSpace(origin), "/")
+	if base == "" {
+		base = DefaultLachispaOrigin
+	}
+	latestURL := base + "/marcfargas/go-mapi/desktop/latest.yml"
+	if !IsPrereleaseVersion(installedVersion) {
+		return FetchLachispaManifest(ctx, client, latestURL)
+	}
+
+	edgeURL := base + "/marcfargas/go-mapi/desktop/edge.yml"
+	edgeManifest, edgeErr := FetchLachispaManifest(ctx, client, edgeURL)
+	latestManifest, latestErr := FetchLachispaManifest(ctx, client, latestURL)
+
+	switch {
+	case edgeErr == nil && latestErr == nil:
+		latestNewer, cmpErr := IsNewerVersion(edgeManifest.Version, latestManifest.Version)
+		if cmpErr == nil && latestNewer {
+			return latestManifest, nil
+		}
+		return edgeManifest, nil
+	case edgeErr == nil:
+		return edgeManifest, nil
+	case latestErr == nil:
+		return latestManifest, nil
+	case errors.Is(edgeErr, ErrNoReleaseAvailable) && errors.Is(latestErr, ErrNoReleaseAvailable):
+		return LachispaManifest{}, ErrNoReleaseAvailable
+	case !errors.Is(edgeErr, ErrNoReleaseAvailable):
+		return LachispaManifest{}, edgeErr
+	default:
+		return LachispaManifest{}, latestErr
+	}
+}
 
 // LachispaManifest is the compact release metadata served by updates.lachispa.dev.
 // The manifest is treated as an untrusted hint; the MSI's SHA-256 and Windows
@@ -168,58 +221,18 @@ func parseLachispaYAML(raw string) (LachispaManifest, error) {
 }
 
 // IsNewerVersion returns true iff candidate is strictly newer than current
-// using numeric Major.Minor.Patch comparison (prereleases sort below their
-// corresponding release).
+// using strict SemVer 2.0 precedence (numeric prerelease identifiers and
+// prereleases sorting below their corresponding stable release).
 func IsNewerVersion(current, candidate string) (bool, error) {
-	cMaj, cMin, cPat, cPre, err := parseBasicSemVer(current)
+	curr, err := semver.StrictNewVersion(strings.TrimPrefix(strings.TrimSpace(current), "v"))
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("invalid semver %q: %w", current, err)
 	}
-	nMaj, nMin, nPat, nPre, err := parseBasicSemVer(candidate)
+	cand, err := semver.StrictNewVersion(strings.TrimPrefix(strings.TrimSpace(candidate), "v"))
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("invalid semver %q: %w", candidate, err)
 	}
-	if nMaj != cMaj {
-		return nMaj > cMaj, nil
-	}
-	if nMin != cMin {
-		return nMin > cMin, nil
-	}
-	if nPat != cPat {
-		return nPat > cPat, nil
-	}
-	if cPre != "" && nPre == "" {
-		return true, nil
-	}
-	if cPre == "" && nPre != "" {
-		return false, nil
-	}
-	return nPre > cPre, nil
-}
-
-func parseBasicSemVer(raw string) (int, int, int, string, error) {
-	v := strings.TrimPrefix(strings.TrimSpace(raw), "v")
-	if v == "" {
-		return 0, 0, 0, "", errors.New("empty version")
-	}
-	core, pre, _ := strings.Cut(v, "-")
-	parts := strings.Split(core, ".")
-	if len(parts) != 3 {
-		return 0, 0, 0, "", fmt.Errorf("invalid semver %q", raw)
-	}
-	maj, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return 0, 0, 0, "", fmt.Errorf("invalid major in %q: %w", raw, err)
-	}
-	min, err := strconv.Atoi(parts[1])
-	if err != nil {
-		return 0, 0, 0, "", fmt.Errorf("invalid minor in %q: %w", raw, err)
-	}
-	pat, err := strconv.Atoi(parts[2])
-	if err != nil {
-		return 0, 0, 0, "", fmt.Errorf("invalid patch in %q: %w", raw, err)
-	}
-	return maj, min, pat, pre, nil
+	return cand.GreaterThan(curr), nil
 }
 
 // DownloadVerifiedMSI downloads manifest.MSIURL into stageDir, verifies exact

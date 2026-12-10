@@ -60,6 +60,7 @@ func TestReleaseWorkflowProducesSingleMSIAndLachispaManifest(t *testing.T) {
 		"go-mapi-update-v1",
 		"updates.lachispa.dev/marcfargas/go-mapi/desktop/",
 		"latest.yml",
+		"edge.yml",
 		"SHA256SUMS.txt",
 		"wingetcreate",
 	} {

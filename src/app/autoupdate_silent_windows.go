@@ -50,11 +50,10 @@ func runSilentAutoUpdate(ctx context.Context) error {
 		return nil
 	}
 
-	feedURL := update.DefaultLachispaFeedURL
 	client := &http.Client{Timeout: 30 * time.Second}
-	manifest, err := update.FetchLachispaManifest(ctx, client, feedURL)
+	manifest, err := update.FetchLachispaManifestForVersion(ctx, client, update.DefaultLachispaOrigin, Version)
 	if errors.Is(err, update.ErrNoReleaseAvailable) {
-		logInfo("autoupdate: no published stable release available yet")
+		logInfo("autoupdate: no published release available yet")
 		return nil
 	}
 	if err != nil {
@@ -122,7 +121,7 @@ func runInteractiveUACUpdate(ctx context.Context) error {
 	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
-	manifest, err := update.FetchLachispaManifest(ctx, client, update.DefaultLachispaFeedURL)
+	manifest, err := update.FetchLachispaManifestForVersion(ctx, client, update.DefaultLachispaOrigin, Version)
 	if err != nil {
 		return fmt.Errorf("update: fetch manifest: %w", err)
 	}
