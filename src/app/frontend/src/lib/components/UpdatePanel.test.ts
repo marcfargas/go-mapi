@@ -62,10 +62,55 @@ describe('UpdatePanel channel guidance', () => {
     expect(setUpdateChannelMock).toHaveBeenCalledWith('edge');
   });
 
-  it('hides release channel selector for Store and machine-managed installs', () => {
+  it('hides release channel selector for Store, machine-managed, and unknown installs', () => {
     const storeView = render(UpdatePanel, { props: { update: state({ distributionChannel: 'store' }), onClose: vi.fn() } });
     expect(storeView.queryByLabelText('Release channel')).toBeNull();
     const machineView = render(UpdatePanel, { props: { update: state({ distributionChannel: 'machine' }), onClose: vi.fn() } });
     expect(machineView.queryByLabelText('Release channel')).toBeNull();
+    const unknownView = render(UpdatePanel, { props: { update: state({ distributionChannel: 'unknown' }), onClose: vi.fn() } });
+    expect(unknownView.queryByLabelText('Release channel')).toBeNull();
+  });
+
+  it('shows Update now copy for direct MSI updates and guards against double-clicks while Updating', async () => {
+    let resolveAction!: () => void;
+    openUpdateAction.mockReset().mockImplementation(() => new Promise<void>((r) => { resolveAction = r; }));
+    const update = state({
+      latestVersion: '4.0.1',
+      updateAvailable: true,
+      distributionChannel: 'standalone',
+      updateActionUrl: 'https://updates.lachispa.dev/marcfargas/go-mapi/desktop/go-mapi-4.0.1-x64.msi',
+      updateActionLabel: 'Update now',
+    });
+    const { getByRole, getByText } = render(UpdatePanel, { props: { update, onClose: vi.fn() } });
+    expect(getByText(/administrator approval/i)).toBeInTheDocument();
+
+    const btn = getByRole('button', { name: 'Update now' }) as HTMLButtonElement;
+    await fireEvent.click(btn);
+    expect(openUpdateAction).toHaveBeenCalledOnce();
+
+    const busyBtn = getByRole('button', { name: 'Updating…' }) as HTMLButtonElement;
+    expect(busyBtn.disabled).toBe(true);
+    await fireEvent.click(busyBtn);
+    expect(openUpdateAction).toHaveBeenCalledOnce();
+
+    resolveAction();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(getByRole('button', { name: 'Update now' })).not.toBeDisabled();
+  });
+
+  it('disables the channel selector while a manual check is in flight', async () => {
+    const { checkForUpdatesNow } = await import('../settings');
+    let resolveCheck!: () => void;
+    vi.mocked(checkForUpdatesNow).mockReset().mockImplementation(() => new Promise<void>((r) => { resolveCheck = r; }));
+    const update = state({ distributionChannel: 'standalone', updateChannel: 'stable' });
+    const { getByRole, getByLabelText } = render(UpdatePanel, { props: { update, onClose: vi.fn() } });
+
+    await fireEvent.click(getByRole('button', { name: 'Check for updates now' }));
+    expect(getByRole('button', { name: 'Checking…' })).toBeDisabled();
+    expect((getByLabelText('Release channel') as HTMLSelectElement).disabled).toBe(true);
+
+    resolveCheck();
+    await new Promise((r) => setTimeout(r, 0));
+    expect((getByLabelText('Release channel') as HTMLSelectElement).disabled).toBe(false);
   });
 });

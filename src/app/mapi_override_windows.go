@@ -13,7 +13,11 @@ import (
 // go-mapi Simple MAPI registration (a common cause of "Send to" still opening
 // another client). Query-only.
 func checkHKCUMailClientOverride() (string, bool) {
-	key, err := registry.OpenKey(registry.CURRENT_USER, `SOFTWARE\Clients\Mail`, registry.QUERY_VALUE)
+	return checkMailClientOverrideInKey(registry.CURRENT_USER, `SOFTWARE\Clients\Mail`)
+}
+
+func checkMailClientOverrideInKey(root registry.Key, subkey string) (string, bool) {
+	key, err := registry.OpenKey(root, subkey, registry.QUERY_VALUE)
 	if err != nil {
 		return "", false
 	}

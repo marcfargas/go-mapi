@@ -697,4 +697,26 @@ describe('App.svelte — update UX (Phase 11-03)', () => {
     const banner = await findByRole('region', { name: /update available/i });
     expect(banner).toBeInTheDocument();
   });
+
+  it('opens UpdatePanel from the signed-in header even when no update is available', async () => {
+    vi.mocked(fetchAuthStatus).mockResolvedValueOnce({ authenticated: true, email: 'user@example.com', name: 'Test User' });
+    vi.mocked(fetchUpdateState).mockResolvedValueOnce({
+      currentVersion: '4.0.1',
+      latestVersion: '4.0.1',
+      latestReleaseUrl: '',
+      installerUrl: '',
+      updateAvailable: false,
+      lastCheckedAt: '2026-12-10T22:00:00Z',
+      lastSuccessfulAt: '2026-12-10T22:00:00Z',
+      distributionChannel: 'standalone',
+      updateChannel: 'stable',
+      enabled: true,
+    });
+    const { findByTestId, findByRole, queryByRole } = render(App);
+    const updatesBtn = await findByTestId('header-updates');
+    expect(queryByRole('region', { name: /update available/i })).toBeNull();
+    await fireEvent.click(updatesBtn);
+    expect(await findByRole('dialog')).toBeInTheDocument();
+    expect(await findByRole('heading', { name: 'No update available' })).toBeInTheDocument();
+  });
 });

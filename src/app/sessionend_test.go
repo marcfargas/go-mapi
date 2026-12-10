@@ -141,3 +141,25 @@ func TestWmEndSessionConstant(t *testing.T) {
 		t.Errorf("wmEndSession must be 0x0016, got 0x%04X", wmEndSession)
 	}
 }
+
+// Test 8: WM_ENDSESSION fires sessionEndSignal only when wParam != 0 and returns 0.
+func TestSessionEndWndProcWmEndSession(t *testing.T) {
+	var fired int32
+	sessionEndSignal = func() {
+		atomic.AddInt32(&fired, 1)
+	}
+
+	if ret := sessionEndWndProc(0, wmEndSession, 0, 0); ret != 0 {
+		t.Fatalf("WM_ENDSESSION (wParam=0) returned %d, want 0", ret)
+	}
+	if atomic.LoadInt32(&fired) != 0 {
+		t.Fatal("WM_ENDSESSION with wParam=0 must not fire sessionEndSignal")
+	}
+
+	if ret := sessionEndWndProc(0, wmEndSession, 1, 0); ret != 0 {
+		t.Fatalf("WM_ENDSESSION (wParam=1) returned %d, want 0", ret)
+	}
+	if atomic.LoadInt32(&fired) != 1 {
+		t.Fatalf("WM_ENDSESSION with wParam=1 fired %d times, want 1", atomic.LoadInt32(&fired))
+	}
+}

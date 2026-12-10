@@ -47,7 +47,7 @@ jobs:
       - name: Build and test interceptor (${{ matrix.arch }})
         run: |
           if ('${{ matrix.arch }}' -eq 'arm64') {
-            pwsh -NoProfile -File src/interceptor/build.ps1 -Arch arm64 -Config Release
+            pwsh -NoProfile -File src/interceptor/build.ps1 -Arch arm64 -Config Release -Tests
           } else {
             pwsh -NoProfile -File src/interceptor/build.ps1 -Arch ${{ matrix.arch }} -Config Release -RunTests
           }
