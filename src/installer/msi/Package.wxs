@@ -63,6 +63,7 @@
           <Directory Id="INTERCEPTOR_VER" Name="$(var.ProductVersion)">
             <Directory Id="INTERCEPTOR_AMD64" Name="AMD64" />
             <Directory Id="INTERCEPTOR_X86" Name="x86" />
+            <Directory Id="INTERCEPTOR_ARM64" Name="ARM64" />
           </Directory>
         </Directory>
       </Directory>
@@ -92,6 +93,9 @@
       </Component>
       <Component Id="InterceptorX86" Directory="INTERCEPTOR_X86" Guid="5D4E6D02-4982-47A2-82FA-147FA218218A">
         <File Id="GoMapiDllX86" Source="$(var.SourceX86)" Name="go-mapi.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="InterceptorARM64" Directory="INTERCEPTOR_ARM64" Guid="A91E7C34-8B12-4F5A-9D21-6E8B3F0A1C44">
+        <File Id="GoMapiDllARM64" Source="$(var.SourceArm64)" Name="go-mapi.dll" KeyPath="yes" />
       </Component>
     </ComponentGroup>
 

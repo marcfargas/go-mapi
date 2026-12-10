@@ -38,14 +38,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [x64, x86]
+        arch: [x64, x86, arm64]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-windows
         with:
           groups: native
       - name: Build and test interceptor (${{ matrix.arch }})
-        run: pwsh -NoProfile -File src/interceptor/build.ps1 -Arch ${{ matrix.arch }} -Config Release -RunTests
+        run: |
+          if ('${{ matrix.arch }}' -eq 'arm64') {
+            pwsh -NoProfile -File src/interceptor/build.ps1 -Arch arm64 -Config Release
+          } else {
+            pwsh -NoProfile -File src/interceptor/build.ps1 -Arch ${{ matrix.arch }} -Config Release -RunTests
+          }
       - name: Upload interceptor DLL (${{ matrix.arch }})
         uses: actions/upload-artifact@v4
         with:
@@ -91,6 +96,7 @@ jobs:
             -AppExePath src/app/build/bin/go-mapi.exe `
             -X64DllPath artifacts/interceptor-x64/go-mapi.dll `
             -X86DllPath artifacts/interceptor-x86/go-mapi.dll `
+            -Arm64DllPath artifacts/interceptor-arm64/go-mapi.dll `
             -OutputDir release/msi
       - name: Upload validation MSI
         uses: actions/upload-artifact@v4

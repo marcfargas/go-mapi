@@ -1,4 +1,4 @@
-# build.ps1
+﻿# build.ps1
 # Build script for go-mapi interceptor using mingw-mstorsjo-llvm-ucrt
 # (triple-prefixed clang driver — x86_64-w64-mingw32-clang[++] or
 #  i686-w64-mingw32-clang[++]).
@@ -14,7 +14,7 @@
 #   fallback needed.
 
 param(
-    [ValidateSet("x64", "x86")]
+    [ValidateSet("x64", "x86", "arm64")]
     [string]$Arch = "x64",
     [ValidateSet("Debug", "Release")]
     [string]$Config = "Debug",
@@ -62,7 +62,11 @@ if (-not (Test-Path $clangBin)) {
     exit 1
 }
 
-$triple = if ($Arch -eq "x64") { "x86_64-w64-mingw32" } else { "i686-w64-mingw32" }
+$triple = switch ($Arch) {
+    "x64"   { "x86_64-w64-mingw32" }
+    "x86"   { "i686-w64-mingw32" }
+    "arm64" { "aarch64-w64-mingw32" }
+}
 $gccPath = Join-Path $clangBin "$triple-clang.exe"
 $gxxPath = Join-Path $clangBin "$triple-clang++.exe"
 $rcPath = Join-Path $clangBin "$triple-windres.exe"
@@ -168,6 +172,7 @@ $cmakeArgs = @(
     "-DCMAKE_RC_COMPILER=$rcPathForCMake",
     "-DCMAKE_MAKE_PROGRAM=$ninjaPath",
     "-DBUILD_TESTS=$(if ($Tests) { 'ON' } else { 'OFF' })",
+    "-DGO_MAPI_ARCH=$Arch",
     "-DGO_MAPI_VERSION=$goMapiVersion",
     "-DGO_MAPI_REQUIRED_APP_MIN=$($requires.minInclusive)",
     "-DGO_MAPI_REQUIRED_APP_MAX=$requiredAppMax",
