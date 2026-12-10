@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -248,7 +249,8 @@ func (e *Engine) Check(ctx context.Context, r CheckRequest) (CheckResult, error)
 		}
 	}
 	if e.config.SKU == App {
-		if r.Channel != "standalone" && r.Channel != "store" || r.Track != "stable" && r.Track != "development" {
+		isLachispa := strings.EqualFold(strings.TrimRight(e.config.MetadataOrigin, "/"), DefaultLachispaOrigin)
+		if r.Channel != "standalone" && r.Channel != "store" || (!isLachispa && r.Track != "stable" && r.Track != "development") {
 			result.Checked = false
 			result.State = r.State
 			return result, nil
