@@ -78,6 +78,7 @@ type componentHealthProbe struct {
 	manifestPath           func() (string, error)
 	peProductVersion       func(string) (string, error)
 	warningPath            string
+	exeDir                 string
 	now                    func() time.Time
 }
 
@@ -103,20 +104,33 @@ func (p componentHealthProbe) probe() ComponentHealthState {
 	return state
 }
 
-func (p componentHealthProbe) probeInstalledInterceptor() []ComponentHealthIssue {
-	// Single-MSI v4 layout: go-mapi.exe and both versioned interceptor DLLs are
-	// installed together under <InstallDir>\interceptor\<Version>\{AMD64,x86}\go-mapi.dll.
-	if p.appVersion != "" {
-		if exePath, exeErr := os.Executable(); exeErr == nil {
-			base := filepath.Join(filepath.Dir(exePath), "interceptor", p.appVersion)
-			x64Path := filepath.Join(base, "AMD64", "go-mapi.dll")
-			x86Path := filepath.Join(base, "x86", "go-mapi.dll")
-			if _, err64 := os.Stat(x64Path); err64 == nil {
-				if _, err86 := os.Stat(x86Path); err86 == nil {
-					return nil
-				}
-			}
+func (p componentHealthProbe) hasColocatedSingleMSI() bool {
+	if p.appVersion == "" {
+		return false
+	}
+	dir := p.exeDir
+	if dir == "" {
+		exePath, err := os.Executable()
+		if err != nil {
+			return false
 		}
+		dir = filepath.Dir(exePath)
+	}
+	base := filepath.Join(dir, "interceptor", p.appVersion)
+	if _, err := os.Stat(filepath.Join(base, "AMD64", "go-mapi.dll")); err != nil {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(base, "x86", "go-mapi.dll")); err != nil {
+		return false
+	}
+	return true
+}
+
+func (p componentHealthProbe) probeInstalledInterceptor() []ComponentHealthIssue {
+	// Single-MSI v4 layout: go-mapi.exe and versioned interceptor DLLs are
+	// installed together under <InstallDir>\interceptor\<Version>\{AMD64,x86,ARM64}\go-mapi.dll.
+	if p.hasColocatedSingleMSI() {
+		return nil
 	}
 	manifestPath, err := p.manifestPath()
 	if err != nil {
@@ -235,9 +249,21 @@ func (p componentHealthProbe) probeMismatchWarning() *ComponentHealthIssue {
 		return &issue
 	}
 	var warning componentMismatchWarning
-	if err := decodeExactJSON(data, &warning); err != nil || warning.Schema != componentMismatchWarningSchema || warning.Action != "update-app" || warning.Interceptor.Architecture != "x86" && warning.Interceptor.Architecture != "x64" || !mapi.IsStrictReleaseVersion(warning.Interceptor.Version) || warning.Interceptor.Requires.Component != "app" || warning.CreatedAt.IsZero() || !validObservedStatus(warning.App.ObservedStatus) || warning.App.ObservedVersion != "" && !mapi.IsStrictReleaseVersion(warning.App.ObservedVersion) {
+	if err := decodeExactJSON(data, &warning); err != nil {
 		issue := healthIssue("diagnostic-invalid", "interceptor", "repair-interceptor", "The interceptor diagnostic is invalid.", mapi.CounterpartRequirement{Component: "app"})
 		return &issue
+	}
+	validArch := warning.Interceptor.Architecture == "x86" || warning.Interceptor.Architecture == "x64" || warning.Interceptor.Architecture == "arm64"
+	if warning.Schema != componentMismatchWarningSchema || warning.Action != "update-app" || !validArch || !mapi.IsStrictReleaseVersion(warning.Interceptor.Version) || warning.Interceptor.Requires.Component != "app" || warning.CreatedAt.IsZero() || !validObservedStatus(warning.App.ObservedStatus) || warning.App.ObservedVersion != "" && !mapi.IsStrictReleaseVersion(warning.App.ObservedVersion) {
+		issue := healthIssue("diagnostic-invalid", "interceptor", "repair-interceptor", "The interceptor diagnostic is invalid.", mapi.CounterpartRequirement{Component: "app"})
+		return &issue
+	}
+	// If the single-MSI install already co-locates the current version's
+	// interceptor DLLs and this warning came from an older interceptor version,
+	// clear the stale warning automatically on upgrade.
+	if p.hasColocatedSingleMSI() && warning.Interceptor.Version != p.appVersion {
+		_ = os.Remove(p.warningPath)
+		return nil
 	}
 	if p.manifestPath != nil {
 		manifestPath, err := p.manifestPath()
