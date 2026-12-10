@@ -145,7 +145,7 @@ describe('App.svelte — smoke', () => {
     });
     const { findByRole, findByText } = render(App);
     expect(await findByRole('alert', { name: /component compatibility/i })).toBeInTheDocument();
-    expect(await findByText(/Action: update-app/i)).toBeInTheDocument();
+    expect(await findByText(/Update go-mapi to restore MAPI compatibility/i)).toBeInTheDocument();
   });
 
   it('requires an explicit action before starting System installation or repair', async () => {
@@ -186,7 +186,7 @@ describe('App.svelte — smoke', () => {
     expect(summary.closest('details')).not.toHaveAttribute('open');
     await fireEvent.click(summary);
     expect(summary.closest('details')).toHaveAttribute('open');
-    expect(summary.closest('details')).toHaveTextContent(/go-mapi system.*running go-mapi app.*administrator approval.*mailto links.*never sent automatically/i);
+    expect(summary.closest('details')).toHaveTextContent(/Send to.*Mail recipient.*Simple MAPI.*Drafts are never sent automatically.*mailto:/i);
     expect(queryByRole('button', { name: /open default apps/i })).not.toBeInTheDocument();
     await fireEvent.click(summary);
     expect(summary.closest('details')).not.toHaveAttribute('open');

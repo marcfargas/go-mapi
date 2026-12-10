@@ -104,6 +104,20 @@ func (p componentHealthProbe) probe() ComponentHealthState {
 }
 
 func (p componentHealthProbe) probeInstalledInterceptor() []ComponentHealthIssue {
+	// Single-MSI v4 layout: go-mapi.exe and both versioned interceptor DLLs are
+	// installed together under <InstallDir>\interceptor\<Version>\{AMD64,x86}\go-mapi.dll.
+	if p.appVersion != "" {
+		if exePath, exeErr := os.Executable(); exeErr == nil {
+			base := filepath.Join(filepath.Dir(exePath), "interceptor", p.appVersion)
+			x64Path := filepath.Join(base, "AMD64", "go-mapi.dll")
+			x86Path := filepath.Join(base, "x86", "go-mapi.dll")
+			if _, err64 := os.Stat(x64Path); err64 == nil {
+				if _, err86 := os.Stat(x86Path); err86 == nil {
+					return nil
+				}
+			}
+		}
+	}
 	manifestPath, err := p.manifestPath()
 	if err != nil {
 		return []ComponentHealthIssue{healthIssue("unreadable", "interceptor", "repair-interceptor", err.Error(), p.interceptorRequirement)}

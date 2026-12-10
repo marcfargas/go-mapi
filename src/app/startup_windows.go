@@ -86,6 +86,10 @@ func newStartupService() startupService {
 		exePath, err := os.Executable()
 		return &windowsStartupService{machine: true, machineRegistration: windowsMachineStartupRegistrationStore{}, exePath: exePath, identityErr: err}
 	}
+	if _, err := (windowsMachineStartupRegistrationStore{}).Read(); err == nil {
+		exePath, exeErr := os.Executable()
+		return &windowsStartupService{machine: true, machineRegistration: windowsMachineStartupRegistrationStore{}, exePath: exePath, identityErr: exeErr}
+	}
 	_, packaged, err := currentPackageFullName()
 	exePath, exeErr := os.Executable()
 	if exeErr != nil && err == nil {
@@ -195,9 +199,12 @@ func (s *windowsStartupService) machineState(requested bool) StartupState {
 		return startupFailure("machine", requested, fmt.Sprintf("Cannot read machine startup registration: %v", err))
 	}
 	state.Registered = true
-	if !strings.EqualFold(strings.TrimSpace(command), fmt.Sprintf(`"%s" --startup --machine-install`, filepath.Clean(s.exePath))) {
+	trimmed := strings.TrimSpace(command)
+	expectedSingle := fmt.Sprintf(`"%s" --startup`, filepath.Clean(s.exePath))
+	expectedLegacy := fmt.Sprintf(`"%s" --startup --machine-install`, filepath.Clean(s.exePath))
+	if !strings.EqualFold(trimmed, expectedSingle) && !strings.EqualFold(trimmed, expectedLegacy) {
 		state.Effective = "mismatched"
-		state.Warning = "Machine startup registration does not match this suite app; repair the suite MSI."
+		state.Warning = "Machine startup registration does not match this go-mapi installation; repair the MSI."
 		return state
 	}
 	if requested {
