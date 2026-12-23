@@ -45,6 +45,10 @@ public:
     // protected installed suite DLL can launch the fixed suite app.
     static bool ActivateSuiteAppAfterPublication();
 
+    // Start the installed go-mapi.exe with the given arguments. Without
+    // arguments a running instance shows its window.
+    static bool LaunchInstalledApp(const std::wstring& arguments);
+
     static std::wstring GetComponentMismatchWarningPath();
     static bool WriteComponentMismatchWarning(const std::string& interceptorVersion,
                                               const std::string& architecture,

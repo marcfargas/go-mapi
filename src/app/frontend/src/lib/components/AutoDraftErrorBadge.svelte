@@ -44,7 +44,7 @@
     height: 20px;
     border-radius: 50%;
     background: var(--c-destructive);
-    color: white;
+    color: var(--c-on-destructive);
     display: flex;
     align-items: center;
     justify-content: center;

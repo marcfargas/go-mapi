@@ -52,6 +52,8 @@ export function SetTrayError(arg1:string):Promise<void>;
 
 export function SetTrayIdle(arg1:string):Promise<void>;
 
+export function SetTheme(arg1:string):Promise<void>;
+
 export function SetUpdateChecksEnabled(arg1:boolean):Promise<void>;
 
 export function SetUpdateChannel(arg1:string):Promise<void>;

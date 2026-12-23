@@ -86,6 +86,7 @@ add_library(go-mapi SHARED
     json_writer.cpp
     fs_utils.cpp
     suite_activation.cpp
+    attachment_staging.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
     $<TARGET_OBJECTS:message_converter_obj>
     $<TARGET_OBJECTS:component_compat_obj>
@@ -140,6 +141,11 @@ if(BUILD_TESTS)
         COMMAND $<TARGET_FILE:go-mapi-test-harness> $<TARGET_FILE:go-mapi>
     )
     add_subdirectory(tests)
+endif()
+
+# Windows 11 share receiver and Explorer command. The app and MSI are x64 only.
+if(GO_MAPI_ARCH STREQUAL "x64")
+    add_subdirectory(../shell shell)
 endif()
 
 # Summary

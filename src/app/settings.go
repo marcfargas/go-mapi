@@ -34,6 +34,7 @@ type AppSettings struct {
 	UpdateChecksEnabled bool   `json:"update_checks_enabled"`       // D-08 default enabled
 	UpdateChannel       string `json:"update_channel,omitempty"`    // "stable" | "edge"
 	LastUpdateCheck     string `json:"last_update_check,omitempty"` // RFC3339, "" = never checked
+	Theme               string `json:"theme,omitempty"`             // "system" | "light" | "dark"; "" = system
 }
 
 // SettingsIssue is returned when an existing settings file cannot be used.
@@ -110,6 +111,7 @@ func loadSettings() SettingsLoadResult {
 		UpdateChecksEnabled *bool  `json:"update_checks_enabled"`
 		UpdateChannel       string `json:"update_channel"`
 		LastUpdateCheck     string `json:"last_update_check"`
+		Theme               string `json:"theme"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return invalidSettingsResult("malformed", path, fmt.Sprintf("Settings JSON is malformed: %v", err))
@@ -120,6 +122,10 @@ func loadSettings() SettingsLoadResult {
 	channel, ok := normalizeUpdateChannel(raw.UpdateChannel)
 	if !ok {
 		return invalidSettingsResult("invalid-update-channel", path, fmt.Sprintf("Unsupported update channel %q; choose stable or edge", raw.UpdateChannel))
+	}
+	theme, ok := normalizeTheme(raw.Theme)
+	if !ok {
+		return invalidSettingsResult("invalid-theme", path, fmt.Sprintf("Unsupported theme %q; choose system, light or dark", raw.Theme))
 	}
 	out := defaultAppSettings()
 	out.Mode = raw.Mode
@@ -132,6 +138,7 @@ func loadSettings() SettingsLoadResult {
 	}
 	out.UpdateChannel = channel
 	out.LastUpdateCheck = raw.LastUpdateCheck
+	out.Theme = theme
 	return SettingsLoadResult{Settings: out}
 }
 

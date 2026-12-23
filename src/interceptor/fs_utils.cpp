@@ -522,8 +522,10 @@ bool FsUtils::RemoveAttachmentsDirForStem(const std::wstring& stem) {
             // Attachment copies are flat. Do not recursively remove an
             // unexpected directory; leave it in place and report failure.
             removed = false;
-        } else if (!DeleteFileW(child.c_str())) {
-            removed = false;
+        } else {
+            // A copy keeps the read-only attribute of its source.
+            SetFileAttributesW(child.c_str(), FILE_ATTRIBUTE_NORMAL);
+            if (!DeleteFileW(child.c_str())) removed = false;
         }
     } while (FindNextFileW(find, &entry));
     FindClose(find);

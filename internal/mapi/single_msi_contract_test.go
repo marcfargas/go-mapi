@@ -29,6 +29,9 @@ func TestSingleMSIContract(t *testing.T) {
 		`--update-check-silent`,
 		`AUTOUPDATE`,
 		`AUTOSTART`,
+		`go-mapi-share.exe`,
+		`go-mapi-shell.msix`,
+		`UnregisterShellPackage`,
 	}
 	for _, token := range required {
 		if !strings.Contains(pkg, token) {

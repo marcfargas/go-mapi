@@ -235,7 +235,7 @@
     z-index: 90;
   }
   .panel {
-    background: white;
+    background: var(--c-surface);
     border-radius: 8px;
     max-width: 32rem;
     width: calc(100% - 2rem);
@@ -283,7 +283,7 @@
   }
   .primary {
     background: var(--c-accent);
-    color: white;
+    color: var(--c-on-accent);
   }
   .status {
     display: grid;
@@ -294,7 +294,7 @@
   }
   .status dt {
     font-weight: 600;
-    color: #555;
+    color: var(--c-text-muted);
   }
   .status dd {
     margin: 0;
@@ -304,15 +304,15 @@
     padding: 0.2rem 0.45rem;
     border: 1px solid var(--c-border);
     border-radius: 4px;
-    background: white;
+    background: var(--c-surface);
     color: var(--c-text);
   }
   .default-note {
     font-size: 0.85rem;
-    color: #555;
+    color: var(--c-text-muted);
     border-left: 3px solid var(--c-accent);
     padding: 0.25rem 0.75rem;
-    background: #f7f9fc;
+    background: var(--c-surface-alt);
     border-radius: 2px;
   }
   .manual {

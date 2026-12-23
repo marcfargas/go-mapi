@@ -1,5 +1,30 @@
 # go-mapi machine MSIs
 
+## Windows 11 share package
+
+`Package.wxs` installs `go-mapi-share.exe`, `go-mapi-shell.msix` and `Assets\`
+in the install folder and `go-mapi-shell.dll` in `shell\<version>\`.
+[`../msix/build.ps1`](../msix/build.ps1) builds the package; build it for the same version as the MSI,
+because its manifest names the versioned DLL folder, and sign it before
+`build.ps1` here embeds it. `../msix/identity.json` holds the package name and
+publisher. The publisher must equal the subject of the signing certificate, and
+`publisherId` is the hash Windows derives from it (`Get-AppxPackage` shows it).
+
+The MSI does not register the package. `go-mapi.exe` does that per user on
+Windows 11 desktop editions, and never on Windows 10 or Windows Server. A full
+uninstall runs the `UnregisterShellPackage` action as SYSTEM to remove the
+registration for all users; an upgrade leaves it for `go-mapi.exe` to replace.
+
+On a disposable Windows machine, `just test-installed-share -MsiPath <msi>
+-CertificatePath <cer>` installs an MSI whose embedded package is test-signed and checks registration, the
+receiver, the Explorer command and uninstall. CI runs it on the MSI it builds.
+It does not open the Share sheet or the Explorer menu.
+
+## Earlier system and suite products
+
+The rest of this page describes the two MSIs that the single `Package.wxs` MSI
+replaced. They are no longer built here.
+
 `Package.wxs` and `SuitePackage.wxs` define separate, mutually exclusive
 system-only and suite products. `MachinePackage.wxi` supplies their common
 transaction behavior; `SharedMachine.wxs` supplies one interceptor and resident

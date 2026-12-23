@@ -57,6 +57,15 @@ jobs:
           name: interceptor-${{ matrix.arch }}
           path: src/interceptor/build-${{ matrix.arch }}/bin/go-mapi.dll
           if-no-files-found: error
+      - name: Upload share receiver and Explorer command
+        if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-x64
+          path: |
+            src/interceptor/build-x64/bin/go-mapi-share.exe
+            src/interceptor/build-x64/bin/go-mapi-shell.dll
+          if-no-files-found: error
 
   msi-package:
     runs-on: windows-latest
@@ -75,6 +84,11 @@ jobs:
       - uses: ./.github/actions/setup-windows
         with:
           groups: native user
+      - name: Download share receiver and Explorer command
+        uses: actions/download-artifact@v4
+        with:
+          name: shell-x64
+          path: artifacts/shell-x64
       - name: Download interceptor DLLs
         uses: actions/download-artifact@v4
         with:
@@ -88,6 +102,11 @@ jobs:
           npm ci
           npm run -w @marcfargas/go-mapi-app-frontend build
           pwsh -NoProfile -File src/app/build.ps1 -UseEnvironmentCredentials
+      - name: Build shell package signed by a throwaway certificate
+        run: |
+          $version = (Get-Content -Raw src/app/VERSION).Trim()
+          pwsh -NoProfile -File src/installer/msix/build.ps1 -Version $version -OutputDir release/msix
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests/installed-share/New-TestSignature.ps1 -PackagePath release/msix/go-mapi-shell.msix -CertificatePath release/msix/test-signer.cer
       - name: Build single machine-wide MSI
         run: |
           $version = (Get-Content -Raw src/app/VERSION).Trim()
@@ -97,7 +116,14 @@ jobs:
             -X64DllPath artifacts/interceptor-x64/go-mapi.dll `
             -X86DllPath artifacts/interceptor-x86/go-mapi.dll `
             -Arm64DllPath artifacts/interceptor-arm64/go-mapi.dll `
+            -ShareExePath artifacts/shell-x64/go-mapi-share.exe `
+            -ShellDllPath artifacts/shell-x64/go-mapi-shell.dll `
+            -ShellPackagePath release/msix/go-mapi-shell.msix `
             -OutputDir release/msi
+      - name: Test installed share registration
+        run: |
+          $msi = (Get-Item release/msi/*.msi).FullName
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests/installed-share/Test-InstalledShare.ps1 -MsiPath $msi -CertificatePath release/msix/test-signer.cer
       - name: Upload validation MSI
         uses: actions/upload-artifact@v4
         with:

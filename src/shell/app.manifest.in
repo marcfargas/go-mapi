@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity version="1.0.0.0" name="@SHELL_BINARY@"/>
+  <!-- Ties this binary to the package in src/installer/msix. -->
+  <msix xmlns="urn:schemas-microsoft-com:msix.v1"
+        publisher="@SHELL_PUBLISHER@"
+        packageName="@SHELL_PACKAGE@"
+        applicationId="@SHELL_APPLICATION@"/>
+</assembly>

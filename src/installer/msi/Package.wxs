@@ -67,6 +67,10 @@
             <Directory Id="INTERCEPTOR_ARM64" Name="ARM64" />
           </Directory>
         </Directory>
+        <Directory Id="SHELL_ROOT" Name="shell">
+          <Directory Id="SHELL_VER" Name="$(var.ProductVersion)" />
+        </Directory>
+        <Directory Id="SHELL_ASSETS" Name="Assets" />
       </Directory>
     </StandardDirectory>
 
@@ -77,6 +81,7 @@
     <Feature Id="ProductFeature" Title="go-mapi" Level="1" AllowAbsent="no">
       <ComponentGroupRef Id="AppComponents" />
       <ComponentGroupRef Id="InterceptorComponents" />
+      <ComponentGroupRef Id="ShellComponents" />
       <ComponentGroupRef Id="RegistryComponents" />
       <ComponentGroupRef Id="ShortcutComponents" />
     </Feature>
@@ -97,6 +102,26 @@
       </Component>
       <Component Id="InterceptorARM64" Directory="INTERCEPTOR_ARM64" Guid="A91E7C34-8B12-4F5A-9D21-6E8B3F0A1C44">
         <File Id="GoMapiDllARM64" Source="$(var.SourceArm64)" Name="go-mapi.dll" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Windows 11 Share target and Explorer menu. go-mapi.exe registers the package for
+         each user; its manifest names these paths. The DLL folder is versioned like the
+         interceptor's because Windows may have the DLL loaded during an upgrade. -->
+    <ComponentGroup Id="ShellComponents">
+      <Component Id="ShareReceiver" Directory="INSTALLFOLDER" Guid="8A56CF2C-D4EC-48AA-869B-95052B96C3F4">
+        <File Id="GoMapiShareExe" Source="$(var.SourceShareExe)" Name="go-mapi-share.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="ShellPackage" Directory="INSTALLFOLDER" Guid="E3F767E2-3CAE-4439-A15C-4424AF9EE8E4">
+        <File Id="GoMapiShellMsix" Source="$(var.SourceShellPackage)" Name="go-mapi-shell.msix" KeyPath="yes" />
+      </Component>
+      <Component Id="ExplorerCommand" Directory="SHELL_VER" Guid="*">
+        <File Id="GoMapiShellDll" Source="$(var.SourceShellDll)" Name="go-mapi-shell.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="ShellAssets" Directory="SHELL_ASSETS" Guid="37225BDB-6A4B-465F-83F3-D99CF59245E2">
+        <File Id="ShellStoreLogo" Source="$(var.SourceShellAssets)\StoreLogo.png" KeyPath="yes" />
+        <File Id="ShellLogo44" Source="$(var.SourceShellAssets)\Square44x44Logo.png" />
+        <File Id="ShellLogo150" Source="$(var.SourceShellAssets)\Square150x150Logo.png" />
       </Component>
     </ComponentGroup>
 
@@ -172,6 +197,18 @@
                   Impersonate="no"
                   Return="ignore" />
 
+    <!-- go-mapi.exe registers the shell package per user; full uninstall removes it for all of them. -->
+    <SetProperty Id="UnregisterShellPackage"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -Command &quot;Get-AppxPackage -AllUsers -Name $(var.ShellPackageName) | Where-Object PublisherId -eq $(var.ShellPublisherId) | Remove-AppxPackage -AllUsers&quot;"
+                 Before="UnregisterShellPackage"
+                 Sequence="execute" />
+    <CustomAction Id="UnregisterShellPackage"
+                  BinaryRef="Wix4UtilCA_X64"
+                  DllEntry="WixQuietExec64"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+
     <!-- Restore previous default Simple MAPI client on full uninstall -->
     <SetProperty Id="RestorePreviousMailClient"
                  Value="&quot;[System64Folder]reg.exe&quot; add &quot;HKLM\SOFTWARE\Clients\Mail&quot; /ve /t REG_SZ /d &quot;[SAVED_PREVIOUS_MAIL_CLIENT]&quot; /f"
@@ -198,6 +235,8 @@
       <Custom Action="CreateAutoUpdateTask" After="InstallFiles"
               Condition="NOT REMOVE AND AUTOUPDATE &lt;&gt; &quot;0&quot;" />
       <Custom Action="DeleteAutoUpdateTask" Before="RemoveFiles"
+              Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="UnregisterShellPackage" Before="RemoveFiles"
               Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="RestorePreviousMailClient" After="RemoveRegistryValues"
               Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND SAVED_PREVIOUS_MAIL_CLIENT" />

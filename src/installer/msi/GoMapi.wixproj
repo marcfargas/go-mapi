@@ -10,7 +10,13 @@
       SourceAppExe=$(SourceAppExe);
       SourceX64=$(SourceX64);
       SourceX86=$(SourceX86);
-      SourceArm64=$(SourceArm64)
+      SourceArm64=$(SourceArm64);
+      SourceShareExe=$(SourceShareExe);
+      SourceShellDll=$(SourceShellDll);
+      SourceShellPackage=$(SourceShellPackage);
+      SourceShellAssets=$(SourceShellAssets);
+      ShellPackageName=$(ShellPackageName);
+      ShellPublisherId=$(ShellPublisherId)
     </DefineConstants>
   </PropertyGroup>
   <ItemGroup>

@@ -83,6 +83,14 @@ vi.mock('./lib/settings', () => ({
   }),
 }));
 
+// Mock theme module: the page/window side is covered in lib/theme.test.ts.
+vi.mock('./lib/theme', () => ({
+  applyTheme: vi.fn(),
+  currentTheme: vi.fn(() => 'system'),
+  normalizeTheme: (raw: unknown) => (raw === 'light' || raw === 'dark' ? raw : 'system'),
+  saveTheme: vi.fn().mockResolvedValue(undefined),
+}));
+
 // Mock queue module
 vi.mock('./lib/queue', () => ({
   fetchQueue: vi.fn().mockResolvedValue([]),
@@ -105,6 +113,7 @@ vi.mock('./lib/auth', () => ({
 import { render, fireEvent, screen, waitFor, within } from '@testing-library/svelte';
 import App from './App.svelte';
 import { fetchSettingsState, saveSettings, setMode, fetchStartupState, setAutostartEnabled, openStartupSettings, fetchUpdateState } from './lib/settings';
+import { applyTheme, currentTheme, saveTheme } from './lib/theme';
 import { fetchQueue, subscribeQueue } from './lib/queue';
 import { fetchAuthStatus } from './lib/auth';
 import { GetAdminInstallState, GetComponentHealth, OpenUpdateAction, StartAdminRepair } from '../wailsjs/go/main/App';
@@ -118,6 +127,7 @@ beforeEach(() => {
   vi.mocked(fetchStartupState).mockReset().mockResolvedValue({ backend: 'standalone', requested: true, registered: true, effective: 'enabled' });
   vi.mocked(setAutostartEnabled).mockReset().mockResolvedValue({ backend: 'standalone', requested: true, registered: true, effective: 'enabled' });
   vi.mocked(saveSettings).mockReset().mockResolvedValue(undefined);
+  vi.mocked(saveTheme).mockReset().mockResolvedValue(undefined);
   vi.mocked(openStartupSettings).mockReset().mockResolvedValue(undefined);
   vi.mocked(fetchUpdateState).mockReset().mockResolvedValue({ currentVersion: '3.0.0', latestVersion: '', latestReleaseUrl: '', installerUrl: '', updateAvailable: false, lastCheckedAt: '', enabled: true });
   vi.mocked(GetComponentHealth).mockReset().mockResolvedValue({ healthy: true, issues: [] });
@@ -416,6 +426,66 @@ describe('App.svelte — startup preferences', () => {
     await fireEvent.click(within(alert).getByRole('button', { name: /open startup apps/i }));
     await waitFor(() => expect(alert).toHaveTextContent(/open failed/));
     expect(alert).toHaveTextContent(/save failed/);
+  });
+});
+
+describe('App.svelte — theme preference', () => {
+  const openPreferences = async () => {
+    await fireEvent.click(await screen.findByRole('button', { name: 'Preferences' }));
+    return screen.getByRole('combobox', { name: 'Theme' }) as HTMLSelectElement;
+  };
+
+  it('defaults to System when no theme is saved', async () => {
+    render(App);
+    await waitFor(() => expect(fetchSettingsState).toHaveBeenCalled());
+    expect((await openPreferences()).value).toBe('system');
+  });
+
+  it('shows the saved override and saves a new choice', async () => {
+    vi.mocked(currentTheme).mockReturnValueOnce('dark');
+    render(App);
+    const select = await openPreferences();
+    expect(select.value).toBe('dark');
+
+    await fireEvent.change(select, { target: { value: 'light' } });
+    expect(applyTheme).toHaveBeenLastCalledWith('light');
+    expect(saveTheme).toHaveBeenCalledWith('light');
+    await waitFor(() => expect(select.value).toBe('light'));
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('keeps a choice made while the rest of the app is still loading', async () => {
+    let finishLoading: (value: never) => void = () => {};
+    vi.mocked(fetchStartupState).mockReturnValueOnce(new Promise((resolve) => { finishLoading = resolve; }));
+    vi.mocked(currentTheme).mockReturnValueOnce('dark');
+    render(App);
+    const select = await openPreferences();
+    await fireEvent.change(select, { target: { value: 'light' } });
+    finishLoading({ backend: 'standalone', requested: true, registered: true, effective: 'enabled' } as never);
+    await screen.findByRole('checkbox', { name: /start go-mapi/i });
+    expect(select.value).toBe('light');
+  });
+
+  it('restores the previous theme and reports it when saving fails', async () => {
+    vi.mocked(saveTheme).mockRejectedValueOnce(new Error('disk full'));
+    render(App);
+    await waitFor(() => expect(fetchSettingsState).toHaveBeenCalled());
+    const select = await openPreferences();
+
+    await fireEvent.change(select, { target: { value: 'dark' } });
+    expect(await screen.findByText(/Theme could not be saved: Error: disk full/)).toHaveAttribute('role', 'alert');
+    expect(applyTheme).toHaveBeenLastCalledWith('system');
+    expect(select.value).toBe('system');
+  });
+
+  it('pauses the control while settings need repair', async () => {
+    vi.mocked(fetchSettingsState).mockResolvedValueOnce({
+      settings: { mode: '', autostart_enabled: true, default_apps_prompted: true, update_checks_enabled: true },
+      issue: { kind: 'invalid-theme', message: 'Unsupported theme "sepia"', path: 'C:\\Users\\test\\settings.json' },
+    } as never);
+    render(App);
+    await screen.findByRole('alert', { name: /invalid settings/i });
+    expect(await openPreferences()).toBeDisabled();
   });
 });
 

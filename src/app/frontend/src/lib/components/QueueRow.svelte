@@ -208,7 +208,7 @@
 
   .btn--primary {
     background: var(--c-accent);
-    color: white;
+    color: var(--c-on-accent);
     border: none;
   }
 

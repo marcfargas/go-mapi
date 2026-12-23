@@ -102,6 +102,10 @@ export function SetUpdateChecksEnabled(arg1) {
   return window['go']['main']['App']['SetUpdateChecksEnabled'](arg1);
 }
 
+export function SetTheme(arg1) {
+  return window['go']['main']['App']['SetTheme'](arg1);
+}
+
 export function SetUpdateChannel(arg1) {
   return window['go']['main']['App']['SetUpdateChannel'](arg1);
 }

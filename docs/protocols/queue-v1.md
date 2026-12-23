@@ -11,6 +11,12 @@ have a top-level `type`/`id`/`data` envelope and remain fixtures for the legacy
 native-host protocol. Queue-v1 payloads are the *bare* `MailMessage` JSON
 objects in `tests/protocol-fixtures/queue-v1/`.
 
+On Windows 11, `go-mapi-share.exe` is a second producer. It publishes what the
+user shares through the Share sheet or picks with **Email with go-mapi** in
+Explorer, under the same rules. Its messages have no recipients, `bodyFormat`
+`plain`, and `originApp` `Windows Share` or `explorer.exe`; `interceptorVersion`
+is the version it was built with, which is the interceptor's.
+
 ## Location and ownership
 
 For the interactive Windows user that invoked MAPI, the queue root is:

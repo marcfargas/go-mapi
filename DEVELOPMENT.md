@@ -14,6 +14,7 @@ it does not process mail or own users' Gmail credentials.
 | Area | Source | Responsibility |
 | --- | --- | --- |
 | Interceptor | `src/interceptor/` | Native Simple MAPI producer and installed dispatch probes |
+| Windows 11 share | `src/shell/`, `src/installer/msix/` | Share receiver and Explorer command (queue-v1 producers), and the package that registers them |
 | Shared core | `internal/mapi/` | Protocol validation, watcher, Gmail client and MIME |
 | User app | `src/app/`, `src/app/frontend/` | OAuth, tray/window, queue consumer, settings and update guidance |
 | Machine updater | `src/service/`, `src/service/cmd/go-mapi-service/` | Health, authenticated targets, protected staging and MSI update recovery |
@@ -49,7 +50,8 @@ client configuration. Keep it private. `just build-user` uses that configuration
 fixture credentials establish compilation only and cannot qualify sign-in.
 
 ```powershell
-just build-system                 # x86 and x64 interceptor
+just build-system                 # x86 and x64 interceptor; x64 includes src/shell
+just package-shell <version>      # unsigned release/msix/go-mapi-shell.msix
 just build-service-windows        # versioned service executable
 just build-user                   # src/app/build/bin/go-mapi.exe
 just dev-user                     # development build with devtools, then launch

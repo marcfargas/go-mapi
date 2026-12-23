@@ -59,6 +59,12 @@ GitHub runner setup belongs to the shared `setup-windows` action. Local act
 packaging checks and resolves already installed tools; it does not install them.
 Scoop's SDK buildtools package supplies
 `makeappx.exe` and `signtool.exe` without the full Visual Studio installation.
+`just package-shell` uses `makeappx.exe`; sign its output before `just package-msi`.
+
+The x64 native build includes `src/shell`, which uses C++/WinRT. The first build
+downloads the pinned `Microsoft.Windows.CppWinRT` package from nuget.org, checks
+its SHA-256 and generates the headers in `build-x64/` from the Windows metadata
+of the machine. Build on Windows 11 or Windows Server 2025.
 
 ## Host feedback
 

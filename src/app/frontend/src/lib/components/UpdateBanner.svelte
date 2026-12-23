@@ -40,7 +40,7 @@
 <style>
   .banner {
     background: var(--c-accent);
-    color: white;
+    color: var(--c-on-accent);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -54,7 +54,7 @@
     text-overflow: ellipsis;
   }
   .view {
-    background: white;
+    background: var(--c-surface);
     color: var(--c-accent);
     border: 0;
     padding: 0.3rem 0.75rem;
@@ -64,6 +64,6 @@
     font-size: 0.85rem;
   }
   .view:hover {
-    background: #f0f0f0;
+    background: var(--c-surface-alt);
   }
 </style>

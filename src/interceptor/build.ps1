@@ -164,6 +164,28 @@ if (-not (Test-CanonicalSemVer ([string]$requires.minInclusive)) -or
     exit 1
 }
 
+# The x64 build includes src/shell, which needs the C++/WinRT headers. Generate
+# them from this machine's Windows metadata with a pinned cppwinrt.exe.
+$cppWinRTInclude = ""
+if ($Arch -eq "x64") {
+    $cppWinRTVersion = "2.0.250303.1"
+    $cppWinRTHash = "955E3051B35DB1C00177ED14AB6B7B995C3B32A53FDB6C184EA53B1DBA66E439"
+    $cppWinRTDir = Join-Path $buildDir "cppwinrt-$cppWinRTVersion"
+    $cppWinRTInclude = Join-Path $cppWinRTDir "include"
+    if (-not (Test-Path (Join-Path $cppWinRTInclude "complete"))) {
+        New-Item $cppWinRTDir -ItemType Directory -Force | Out-Null
+        $archive = Join-Path $cppWinRTDir "cppwinrt.zip"
+        Invoke-WebRequest -UseBasicParsing -OutFile $archive `
+            -Uri "https://www.nuget.org/api/v2/package/Microsoft.Windows.CppWinRT/$cppWinRTVersion"
+        $actualHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash
+        if ($actualHash -ne $cppWinRTHash) { throw "Microsoft.Windows.CppWinRT $cppWinRTVersion has SHA-256 $actualHash, expected $cppWinRTHash" }
+        Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $cppWinRTDir "package") -Force
+        & (Join-Path $cppWinRTDir "package\bin\cppwinrt.exe") -in local -out $cppWinRTInclude
+        if ($LASTEXITCODE -ne 0) { throw "cppwinrt.exe failed with exit code $LASTEXITCODE" }
+        New-Item (Join-Path $cppWinRTInclude "complete") -ItemType File | Out-Null
+    }
+}
+
 $cmakeArgs = @(
     "-G", "Ninja",
     "-DCMAKE_BUILD_TYPE=$Config",
@@ -176,6 +198,7 @@ $cmakeArgs = @(
     "-DGO_MAPI_VERSION=$goMapiVersion",
     "-DGO_MAPI_REQUIRED_APP_MIN=$($requires.minInclusive)",
     "-DGO_MAPI_REQUIRED_APP_MAX=$requiredAppMax",
+    "-DCPPWINRT_INCLUDE_DIR=$($cppWinRTInclude -replace '\\', '/')",
     "-S", $interceptorRoot,
     "-B", $buildDir
 )

@@ -225,6 +225,7 @@ func (a *App) startup(ctx context.Context) {
 		}
 	}
 	a.startComponentHealthLoop(a.shutdownCtx)
+	go registerShareTarget(a.shutdownCtx)
 
 	// Bounded async drain — runs on shutdownCtx cancel (session end or normal shutdown).
 	// Registered AFTER watcher + bridge exist so nil checks are not needed in most paths.
@@ -749,6 +750,11 @@ func (a *App) saveSettingsAdmitted(s AppSettings) error {
 		return fmt.Errorf("SaveSettings: invalid update channel %q", s.UpdateChannel)
 	}
 	s.UpdateChannel = ch
+	theme, ok := normalizeTheme(s.Theme)
+	if !ok {
+		return fmt.Errorf("SaveSettings: invalid theme %q", s.Theme)
+	}
+	s.Theme = theme
 	a.settingsMu.Lock()
 	if err := saveSettings(s); err != nil {
 		a.settingsMu.Unlock()

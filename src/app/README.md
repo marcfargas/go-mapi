@@ -26,6 +26,15 @@ The app has an independent version and counterpart range. See
 version and its required interceptor bounds; supported rolling-upgrade pairs,
 not a shared repository tag, are the compatibility contract.
 
+## Windows 11 share registration
+
+At startup `share_target_windows.go` registers `go-mapi-shell.msix` from the
+install folder for the current user, so that go-mapi appears in the Share sheet
+and the Explorer menu. It does so only on Windows 11 desktop editions, only from
+the executable the MSI installed, and only when that package version is not yet
+registered. Failures are logged and retried at the next start. The receiver and
+the Explorer command are in `src/shell/`; the package is in `src/installer/msix/`.
+
 ## User settings
 
 Canonical settings live at `%APPDATA%\go-mapi\settings.json`. `mode` is
@@ -37,6 +46,12 @@ reported as manual. Unknown additive JSON fields are accepted.
 absent. It is distinct from Windows' registered/effective startup state.
 Windows can still disable startup by user action or policy, which the app must
 report with a link to `ms-settings:startupapps`.
+
+`theme` is `system`, `light` or `dark` and selects the app's appearance. When
+absent or `system`, the app follows the Windows app theme, including changes
+made while it is running. The Theme control under Preferences changes it; an
+unsupported value is reported like an unsupported `mode`. The saved value also
+sets the titlebar and the window background the app starts with.
 
 At runtime the Store channel reads and changes
 `Windows.ApplicationModel.StartupTask`; it requests enablement only from an

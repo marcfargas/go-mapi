@@ -1,0 +1,4 @@
+LIBRARY go-mapi-shell
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

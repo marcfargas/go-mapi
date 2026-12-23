@@ -60,7 +60,7 @@
 
   .segment.active {
     background: var(--c-accent);
-    color: white;
+    color: var(--c-on-accent);
     font-weight: 600;
     cursor: default;
   }

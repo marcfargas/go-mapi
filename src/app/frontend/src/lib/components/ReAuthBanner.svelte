@@ -9,13 +9,13 @@
 
 <style>
   .banner {
-    background: var(--c-destructive); color: white;
+    background: var(--c-destructive); color: var(--c-on-destructive);
     display: flex; align-items: center; justify-content: space-between;
     padding: 0.5rem 1rem; gap: 1rem;
   }
   .msg { font-weight: 500; }
   button {
-    background: white; color: var(--c-destructive); border: 0;
+    background: var(--c-surface); color: var(--c-destructive); border: 0;
     padding: 0.35rem 0.75rem; border-radius: 4px; font-weight: 600; cursor: pointer;
   }
 </style>

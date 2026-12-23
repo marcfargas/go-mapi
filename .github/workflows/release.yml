@@ -94,6 +94,8 @@ jobs:
             ${{ github.workspace }}\src\interceptor\build-x64\bin\go-mapi.dll
             ${{ github.workspace }}\src\interceptor\build-x86\bin\go-mapi.dll
             ${{ github.workspace }}\src\interceptor\build-arm64\bin\go-mapi.dll
+            ${{ github.workspace }}\src\interceptor\build-x64\bin\go-mapi-share.exe
+            ${{ github.workspace }}\src\interceptor\build-x64\bin\go-mapi-shell.dll
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -101,11 +103,34 @@ jobs:
       - name: Verify PE signatures
         shell: pwsh
         run: |
-          foreach ($f in @('src/app/build/bin/go-mapi.exe','src/interceptor/build-x64/bin/go-mapi.dll','src/interceptor/build-x86/bin/go-mapi.dll','src/interceptor/build-arm64/bin/go-mapi.dll')) {
+          foreach ($f in @('src/app/build/bin/go-mapi.exe','src/interceptor/build-x64/bin/go-mapi.dll','src/interceptor/build-x86/bin/go-mapi.dll','src/interceptor/build-arm64/bin/go-mapi.dll','src/interceptor/build-x64/bin/go-mapi-share.exe','src/interceptor/build-x64/bin/go-mapi-shell.dll')) {
             $sig = Get-AuthenticodeSignature $f
             if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate) {
               throw "Invalid timestamped signature on $f (status=$($sig.Status))"
             }
+          }
+
+      - name: Build shell package
+        run: pwsh -NoProfile -File src/installer/msix/build.ps1 -Version ${{ steps.meta.outputs.version }} -OutputDir release/msix
+
+      # Fails if the certificate subject is not the publisher in src/installer/msix/identity.json.
+      - name: Sign shell package (Azure Artifact Signing)
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE }}
+          files: ${{ github.workspace }}\release\msix\go-mapi-shell.msix
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify shell package signature
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature release/msix/go-mapi-shell.msix
+          if ($sig.Status -ne 'Valid' -or -not $sig.TimeStamperCertificate) {
+            throw "Invalid timestamped signature on go-mapi-shell.msix (status=$($sig.Status))"
           }
 
       - name: Build single machine-wide MSI
@@ -116,6 +141,9 @@ jobs:
             -X64DllPath src/interceptor/build-x64/bin/go-mapi.dll `
             -X86DllPath src/interceptor/build-x86/bin/go-mapi.dll `
             -Arm64DllPath src/interceptor/build-arm64/bin/go-mapi.dll `
+            -ShareExePath src/interceptor/build-x64/bin/go-mapi-share.exe `
+            -ShellDllPath src/interceptor/build-x64/bin/go-mapi-shell.dll `
+            -ShellPackagePath release/msix/go-mapi-shell.msix `
             -OutputDir release/msi
 
       - name: Sign MSI (Azure Artifact Signing)

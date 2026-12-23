@@ -30,6 +30,7 @@
     type UpdateState,
     type StartupState,
   } from './lib/settings';
+  import { applyTheme, currentTheme, normalizeTheme, saveTheme, type ThemePreference } from './lib/theme';
   import SignInScreen from './lib/components/SignInScreen.svelte';
   import PreAuthModal from './lib/components/PreAuthModal.svelte';
   import ReAuthBanner from './lib/components/ReAuthBanner.svelte';
@@ -86,6 +87,10 @@
   let settingsIssue = $state<{ kind: string; message: string; path: string } | null>(null);
   let startupState = $state<StartupState | null>(null);
   let preferencesOpen = $state(false);
+  // main.ts resolves the saved theme before mounting, so the control is right
+  // from the first render and a later settings load cannot overwrite a choice.
+  let theme = $state<ThemePreference>(currentTheme());
+  let themeError = $state<string | null>(null);
   let startupReadError = $state<string | null>(null);
   let startupWriteError = $state<string | null>(null);
   let startupOpenError = $state<string | null>(null);
@@ -293,6 +298,22 @@
     mode = next;
   }
 
+  /** Theme select: show the choice at once, then persist it. */
+  async function handleThemeChange(event: Event) {
+    const next = normalizeTheme((event.currentTarget as HTMLSelectElement).value);
+    const previous = theme;
+    themeError = null;
+    theme = next;
+    applyTheme(next);
+    try {
+      await saveTheme(next);
+    } catch (error) {
+      theme = previous;
+      applyTheme(previous);
+      themeError = `Theme could not be saved: ${String(error)}`;
+    }
+  }
+
   async function repairSettingsAsManual() {
     if (!settingsIssue || settingsRepairPending || startupPending || startupReadPending) return;
     settingsRepairPending = true;
@@ -305,6 +326,9 @@
         update_checks_enabled: true,
       });
       mode = 'manual';
+      // The repaired file carries no theme, so the preference is back to system.
+      theme = 'system';
+      applyTheme(theme);
       settingsIssue = null;
       startupState = null;
       await readStartupState();
@@ -581,6 +605,15 @@
           <p>Startup status is unavailable. Editing is paused until it can be read.</p>
         {/if}
         {#if settingsIssue || settingsRepairPending}<p>Repair settings before changing startup preferences.</p>{/if}
+        <label class="theme-preference">
+          Theme
+          <select value={theme} disabled={!!settingsIssue || settingsRepairPending} onchange={handleThemeChange}>
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        {#if themeError}<p role="alert">{themeError}</p>{/if}
       {/if}
     </div>
   </section>

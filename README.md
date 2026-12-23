@@ -21,8 +21,18 @@ to Gmail as a draft you can review before sending.
 - Does not hijack `mailto:` links or Windows Default Apps `UserChoice`
 
 Use Explorer's **Send to → Mail recipient** (under **Show more options** on
-Windows 11). Explorer's **Share** button uses a different Windows integration
-and is unsupported.
+Windows 11).
+
+On Windows 11 you can also:
+
+- pick **go-mapi** in the Windows **Share** sheet, from Explorer or any app that
+  shares files, text or links. The title becomes the subject, text and links the
+  body, and files the attachments.
+- right-click files in Explorer and choose **Email with go-mapi**, without
+  opening *Show more options*.
+
+Both appear after go-mapi has started once in your account. Folders cannot be
+attached; compress them first.
 
 ## Requirements
 

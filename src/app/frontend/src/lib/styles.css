@@ -16,7 +16,39 @@
   --space-btn-x: 12px;
   --c-error-bg: #FEF0EE;
   --c-success-flash: #E6F4EA;
-  --c-success-text: #188038;
+  --c-success-text: #137333;
+  --c-on-accent: #FFFFFF;
+  --c-on-destructive: #FFFFFF;
+  --c-control-border: #D4D4D4;
+  --c-control-border-hover: #B5B5B5;
+  --c-warning-text: #5C2808;
+  --c-warning-bg: #FFF7ED;
+  --c-warning-border: #FED7AA;
+  color-scheme: light;
+}
+
+/* lib/theme.ts sets data-theme to the resolved appearance ("light" or "dark").
+   --c-surface is also the native window background: keep it in step with
+   SURFACE in lib/theme.ts and windowAppearance in theme.go. */
+:root[data-theme="dark"] {
+  --c-surface: #1F1F1F;
+  --c-surface-alt: #2B2B2B;
+  --c-accent: #4CC2FF;
+  --c-destructive: #FF99A4;
+  --c-text: #F3F3F3;
+  --c-text-muted: #B5B5B5;
+  --c-border: #3D3D3D;
+  --c-error-bg: #442726;
+  --c-success-flash: #1D3A26;
+  --c-success-text: #6CCB5F;
+  --c-on-accent: #00233A;
+  --c-on-destructive: #3B0A0F;
+  --c-control-border: #5A5A5A;
+  --c-control-border-hover: #7A7A7A;
+  --c-warning-text: #FCE1C4;
+  --c-warning-bg: #3A2A17;
+  --c-warning-border: #6B4A1F;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -27,9 +59,12 @@ html, body {
   min-height: 100vh;
   font-family: var(--font);
   color: var(--c-text);
-  background: var(--c-surface);
   -webkit-font-smoothing: antialiased;
 }
+
+/* Until the theme is resolved the page stays transparent, so the window shows
+   the themed native background instead of a flash of the other appearance. */
+html[data-theme] { background: var(--c-surface); }
 
 #app {
   min-height: 100vh;
@@ -60,9 +95,9 @@ main {
 .component-health {
   margin: 0;
   padding: 12px 16px;
-  color: #5c2808;
-  background: #fff7ed;
-  border-bottom: 1px solid #fed7aa;
+  color: var(--c-warning-text);
+  background: var(--c-warning-bg);
+  border-bottom: 1px solid var(--c-warning-border);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -106,7 +141,7 @@ main {
   padding: 5px 12px;
   color: var(--c-text);
   background: var(--c-surface);
-  border: 1px solid #d4d4d4;
+  border: 1px solid var(--c-control-border);
   border-radius: 6px;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease;
@@ -115,7 +150,7 @@ main {
 .ui-btn:hover:not(:disabled),
 .startup-preferences__toggle:hover:not(:disabled) {
   background: var(--c-surface-alt);
-  border-color: #b5b5b5;
+  border-color: var(--c-control-border-hover);
 }
 
 .ui-btn:focus-visible,
@@ -155,6 +190,27 @@ main {
   margin: 4px 0 0;
   font-size: 12px;
   color: var(--c-text-muted);
+}
+
+.theme-preference {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.theme-preference select {
+  font: inherit;
+  padding: 2px 6px;
+  color: var(--c-text);
+  background: var(--c-surface);
+  border: 1px solid var(--c-control-border);
+  border-radius: 4px;
+}
+
+.theme-preference select:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
 }
 
 .email-guidance {

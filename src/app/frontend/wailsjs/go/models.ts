@@ -7,6 +7,7 @@ export namespace main {
 	    update_checks_enabled: boolean;
 	    update_channel?: string;
 	    last_update_check?: string;
+	    theme?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
@@ -20,6 +21,7 @@ export namespace main {
 	        this.update_checks_enabled = source["update_checks_enabled"];
 	        this.update_channel = source["update_channel"];
 	        this.last_update_check = source["last_update_check"];
+	        this.theme = source["theme"];
 	    }
 	}
 	export class SettingsIssue {

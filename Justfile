@@ -60,8 +60,16 @@ test-windows-tooling:
 test-native-inputs *args:
     pwsh -NoProfile -File tests/sandbox/native/Inputs.Tests.ps1 "$@"
 
+package-shell version="4.0.0":
+    pwsh -NoProfile -File src/installer/msix/build.ps1 -Version '{{version}}' -OutputDir release/msix
+
+# Run package-shell and sign release/msix/go-mapi-shell.msix first.
 package-msi version="4.0.0":
-    pwsh -NoProfile -File src/installer/msi/build.ps1 -Version '{{version}}' -AppExePath src/app/build/bin/go-mapi.exe -X64DllPath src/interceptor/build-x64/bin/go-mapi.dll -X86DllPath src/interceptor/build-x86/bin/go-mapi.dll -OutputDir release/msi
+    pwsh -NoProfile -File src/installer/msi/build.ps1 -Version '{{version}}' -AppExePath src/app/build/bin/go-mapi.exe -X64DllPath src/interceptor/build-x64/bin/go-mapi.dll -X86DllPath src/interceptor/build-x86/bin/go-mapi.dll -Arm64DllPath src/interceptor/build-arm64/bin/go-mapi.dll -ShareExePath src/interceptor/build-x64/bin/go-mapi-share.exe -ShellDllPath src/interceptor/build-x64/bin/go-mapi-shell.dll -ShellPackagePath release/msix/go-mapi-shell.msix -OutputDir release/msi
+
+[positional-arguments]
+test-installed-share *args: _require-disposable
+    powershell -NoProfile -ExecutionPolicy Bypass -File tests/installed-share/Test-InstalledShare.ps1 "$@"
 
 e2e-user: build-frontend
     npm run -w @marcfargas/go-mapi-e2e test

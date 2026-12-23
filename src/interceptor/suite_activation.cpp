@@ -87,16 +87,8 @@ bool IsRegularFile(const std::wstring& path) {
 }
 } // namespace
 
-// Auto-launch the installed go-mapi tray app in the caller's interactive session
-// when a MAPI call queues a message and the app is not already running.
-// Covers silent winget/Store installs and post-install usage without requiring reboot.
-bool FsUtils::ActivateSuiteAppAfterPublication() {
-    // Fast path: app is already running in this session.
-    ScopedHandle existing(OpenMutexW(SYNCHRONIZE, FALSE, kSingletonMutexName));
-    if (existing.value != nullptr && existing.value != INVALID_HANDLE_VALUE) {
-        return true;
-    }
-
+// Start the installed go-mapi.exe in the caller's session.
+bool FsUtils::LaunchInstalledApp(const std::wstring& arguments) {
     std::wstring installDir = ReadInstallDirFromRegistry();
     if (installDir.empty()) {
         const std::wstring pf = NativeProgramFiles();
@@ -107,7 +99,7 @@ bool FsUtils::ActivateSuiteAppAfterPublication() {
     const std::wstring exe = installDir + L"\\go-mapi.exe";
     if (!IsRegularFile(exe)) return false;
 
-    std::wstring command = L"\"" + exe + L"\" --startup";
+    std::wstring command = L"\"" + exe + L"\" " + arguments;
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     startup.dwFlags = STARTF_USESHOWWINDOW;
@@ -119,5 +111,18 @@ bool FsUtils::ActivateSuiteAppAfterPublication() {
     }
     ScopedHandle child(process.hProcess), thread(process.hThread);
     return true;
+}
+
+// Auto-launch the installed go-mapi tray app in the caller's interactive session
+// when a MAPI call queues a message and the app is not already running.
+// Covers silent winget/Store installs and post-install usage without requiring reboot.
+bool FsUtils::ActivateSuiteAppAfterPublication() {
+    // Fast path: app is already running in this session.
+    ScopedHandle existing(OpenMutexW(SYNCHRONIZE, FALSE, kSingletonMutexName));
+    if (existing.value != nullptr && existing.value != INVALID_HANDLE_VALUE) {
+        return true;
+    }
+
+    return LaunchInstalledApp(L"--startup");
 }
 } // namespace go_mapi
