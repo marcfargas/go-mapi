@@ -17,7 +17,8 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-if ($env:GOMAPI_SANDBOX -ne '1' -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:ACT)) {
+# A self-hosted runner keeps its state, so only a GitHub-hosted one counts as disposable.
+if ($env:GOMAPI_SANDBOX -ne '1' -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:ACT)) {
     throw 'This test changes Windows state. Run it in an owned disposable guest.'
 }
 
@@ -192,6 +193,7 @@ try {
     Invoke-Msi '/x' @()
     Assert (-not (Get-AppxPackage -AllUsers -Name $identity.name)) 'uninstall removes the registration'
     Assert (-not (Test-Path -LiteralPath (Join-Path $installDir 'go-mapi-share.exe'))) 'uninstall removes the receiver'
+    Assert (-not (Test-Path -LiteralPath $installDir)) 'uninstall removes the install folder'
 } catch {
     Show-State
     throw

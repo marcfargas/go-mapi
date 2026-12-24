@@ -16,16 +16,15 @@ the relevant journey. These guides supply the procedure even without shared skil
 | --- | --- |
 | Frontend | `just build-frontend`, frontend Vitest/Svelte checks, `just e2e-user`. Playwright's test bridge/isolated queue does not prove native desktop or OAuth. |
 | Core/app | `just test-user`, `just check-user`; frontend build precedes direct Go tests. Repeat interactive-session failures in a desktop before diagnosing a regression. |
-| Native/service | Compile on host with `just build-native-tests x64`, `just build-native-tests x86`, `just build-service-tests`; stage via `just prepare-native-inputs`, execute via `just sandbox-test`. Follow the [selected-input procedure](../../../tests/sandbox/README.md#native-and-optional-service-feedback). Runtime fixtures use `GO_MAPI_TEST_FIXTURE_ROOT` and the v3 staging manifest. |
+| Native | Compile on host with `just build-native-tests x64`, `just build-native-tests x86`; stage via `just prepare-native-inputs`, execute via `just sandbox-test`. Follow the [selected-input procedure](../../../tests/sandbox/README.md#native-feedback). Runtime fixtures use `GO_MAPI_TEST_FIXTURE_ROOT` and the v3 staging manifest. |
 | Packages | Maintained `verify-*` commands inspect NSIS/MSIX/MSI artifacts; installation, repair, upgrade, uninstall and machine signing fixtures execute in the guest. |
 | Windows e2e / installed email | The default `just e2e-system-windows` suite requires native x86/x64 artifacts/versions and `-Manifest <release.json> -SuiteMsi <suite.msi> -EvidenceDirectory <output>`. It installs the selected Suite in a fresh Sandbox and exercises the real Explorer menu → queue → App → isolated draft fixture as the existing ordinary desktop user, then native queue integration with a compiled app probe. It builds the fake/probe automatically. See the [suite guide](../../../docs/component-integration-gate.md) and [installed attachment regression](../../../tests/installed-attachment/README.md) for prerequisites, receipts and cleanup. Hosted CI explicitly uses `-ComponentOnly`; that does not qualify installed Explorer. The lower-level direct-DLL smoke remains supplemental. [Email verification](../../../docs/email-integration-verification.md) retains live Google consent and other OS/channel acceptance. |
 
-Native harnesses write the canonical queue. Service tests create a service and
-change privilege. On Windows, `just check-portable`, `test-windows` and race
-recipes include service execution and require disposable execution; compilation
+Native harnesses write the canonical queue. On Windows, `just check-portable`,
+`test-windows` and race recipes require disposable execution; compilation
 alone is host safe. `just ci` supplies `act -P windows-latest=-self-hosted` for
 host checks only: that mapping provides no isolation. Do not install/register
-DLLs or services, import trust or build signing fixtures on the dev host.
+DLLs, import trust or build signing fixtures on the dev host.
 
 ## Execute and retain
 
@@ -44,9 +43,9 @@ manifest path bindings. Sandbox launch needs an existing interactive desktop;
 SYSTEM command identity does not establish desktop or no-user readiness.
 The Windows guide covers authorized session bridging and provider limitations.
 
-Inspect readiness and outputs at the actual boundary: queue, service, registry,
-package bytes or UI as applicable. For native/service proof inspect per-command
-results, fixture hashes, service-fixture removal and owned-guest disposal.
+Inspect readiness and outputs at the actual boundary: queue, registry,
+package bytes or UI as applicable. For native proof inspect per-command
+results, fixture hashes and owned-guest disposal.
 `test-native-inputs` checks staging only. Export failures before teardown; retain
 unique output under `test-results/` and durable evidence under
 `$env:LOCALAPPDATA/agent-work/retained/go-mapi/<task>`. Record the concrete path.

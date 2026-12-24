@@ -1,6 +1,6 @@
 ---
 name: go-mapi-crabbox-build
-description: Prepare and build go-mapi's Windows user app, x86/x64 interceptor and service on the local dev box; package current user NSIS/MSIX and system/suite MSI artifacts. Use Windows Sandbox for machine-changing verification.
+description: Prepare and build go-mapi's Windows user app and x86/x64 interceptor on the local dev box; package current user NSIS/MSIX and system/suite MSI artifacts. Use Windows Sandbox for machine-changing verification.
 ---
 
 # Build go-mapi on Windows
@@ -19,7 +19,6 @@ just doctor-windows
 just install
 just build-frontend
 just build-system
-just build-service-windows
 just build-user
 ```
 
@@ -46,9 +45,8 @@ packages with `just package-system` or `just package-suite` and explicit manifes
 machine-distributed app. The combined NSIS installer, Inno/native-host flow and
 `npm run build:interceptor` are obsolete, not fallback paths.
 
-Keep unsigned compilation and inspection on the host. Machine fixture building
-(`just build-machine-test-packages`), service tests and install/update/uninstall
-belong in a disposable guest because they create machine trust or service state.
+Keep unsigned compilation and inspection on the host. Install, update and uninstall
+belong in a disposable guest because they change machine state.
 `.crabbox.yaml` selects local Windows Sandbox; ignored host artifacts/tools are not
 automatically provisioned, and a linked worktree's external `.git` is not a
 self-contained guest repository. Follow the guide for selected inputs and source

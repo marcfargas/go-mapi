@@ -137,22 +137,6 @@ verify-suite-package *args:
     pwsh -NoProfile -ExecutionPolicy Bypass -File src/installer/msi/verify.ps1 -SKU suite "$@"
 
 [positional-arguments]
-build-machine-test-services *args:
-    pwsh -NoProfile -ExecutionPolicy Bypass -File src/installer/msi/tests/build-services.ps1 "$@"
-
-[positional-arguments]
-build-machine-test-packages *args: _require-disposable
-    pwsh -NoProfile -ExecutionPolicy Bypass -File src/installer/msi/tests/build-fixtures.ps1 "$@"
-
-[positional-arguments]
-machine-update-integration *args: _require-disposable
-    pwsh -NoProfile -ExecutionPolicy Bypass -File src/installer/msi/tests/update.ps1 "$@"
-
-[positional-arguments]
-machine-hosted-integration *args: _require-disposable
-    pwsh -NoProfile -ExecutionPolicy Bypass -File src/installer/msi/tests/hosted.ps1 "$@"
-
-[positional-arguments]
 e2e-system-windows *args:
     pwsh -NoProfile -ExecutionPolicy Bypass -File tests/sandbox/e2e.ps1 "$@"
 
@@ -175,11 +159,11 @@ machine-package sku version:
 [extension('.ps1')]
 [positional-arguments]
 ci mode="run" job="windows-check":
-    param([ValidateSet('run','plan')][string]$Mode, [ValidateSet('windows-check','app-packages','admin-service-fixtures')][string]$Job)
+    param([ValidateSet('run','plan')][string]$Mode, [ValidateSet('windows-check','app-packages')][string]$Job)
     $ErrorActionPreference = 'Stop'
     $arguments = @('-P', 'windows-latest=-self-hosted', '-W', '.github/workflows/ci.yml', '-j', $Job)
     if ($Job -eq 'app-packages') { $arguments += @('--matrix', 'role:standalone') }
-    if ($Job -in @('app-packages','admin-service-fixtures') -and $Mode -eq 'run') {
+    if ($Job -eq 'app-packages' -and $Mode -eq 'run') {
         $artifacts = Join-Path $PWD ('release/act/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N'))
         $arguments += @('--artifact-server-path', $artifacts)
         Write-Host "Package artifacts: $artifacts"
@@ -216,13 +200,9 @@ doctor-windows:
         if ($LASTEXITCODE -ne 0 -or ($version -join ' ') -notmatch $entry[2]) { throw "Unsupported or missing $($entry[0]): $version" }
     }
 
-# This job executes no service TestMain, DLL harness, registration or installer.
+# This job executes no DLL harness, registration or installer.
 [windows]
-check-windows: doctor-windows test-user check-user check-service test-windows-tooling test-msi-tooling test-attachment-tooling
-    just build-service-tests
-
-build-service-tests output=".tmp/service.test.exe":
-    go test -c -o '{{output}}' ./src/service
+check-windows: doctor-windows test-user check-user test-windows-tooling test-attachment-tooling
 
 [script('pwsh', '-NoProfile', '-File')]
 [extension('.ps1')]
@@ -232,18 +212,6 @@ test-attachment-tooling:
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & pwsh -NoProfile -File tests/installed-attachment/Contract.Tests.ps1
     exit $LASTEXITCODE
-
-test-msi-tooling:
-    pwsh -NoProfile -File src/installer/msi/tests/Build.Tests.ps1
-    pwsh -NoProfile -File src/installer/msi/tests/Identity.Tests.ps1
-    pwsh -NoProfile -File src/installer/msi/tests/Hosted.Tests.ps1
-    pwsh -NoProfile -File src/installer/msi/tests/DeferredInterruptionGuard.Tests.ps1
-    pwsh -NoProfile -File src/installer/msi/tests/MachineReadinessEvidence.Tests.ps1
-    pwsh -NoProfile -File src/installer/msi/tests/ReadinessInstaller.Tests.ps1
-
-# Pure build/admission checks need the service resource compiler, but never run a PE.
-test-machine-service-inputs:
-    pwsh -NoProfile -File src/installer/msi/tests/ServiceBuilds.Tests.ps1
 
 [positional-arguments]
 test-installed-attachment *args: _require-disposable
@@ -262,14 +230,10 @@ write-machine-signed-input *args:
     pwsh -NoProfile -File src/installer/msi/write-signed-input.ps1 "$@"
 
 test-windows-race: _require-disposable build-frontend
-    go test -race -v ./internal/mapi/... ./src/app/... ./src/service/...
+    go test -race -v ./internal/mapi/... ./src/app/...
 
 build-native-tests arch config="Release":
     pwsh -NoProfile -File src/interceptor/build.ps1 -Arch {{arch}} -Config {{config}} -Tests
-
-[windows]
-test-service: _require-disposable
-    go test ./src/service/...
 
 # The marker is supplied only inside the owned guest, not by the act host wrapper.
 [private]

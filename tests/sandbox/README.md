@@ -53,7 +53,7 @@ account through `runas /trustlevel:0x20000` and verified its SID, profile, sessi
 and non-elevated token before releasing the test. Verify those properties for
 ordinary-user tests; do not provision another account to satisfy this prerequisite.
 
-## Native and optional service feedback
+## Native feedback
 
 Build x86/x64 test artifacts using the host commands in the development guide.
 The current Ninja/static-runtime layout is supported; extra runtime DLLs and
@@ -61,19 +61,16 @@ multi-configuration builds are outside this procedure. Native compilation needs
 a checkout path without spaces because of an existing linker argument limitation.
 Staging already-built artifacts from paths with spaces is supported.
 
-In a host PowerShell 7 shell, optionally compile service tests and stage inputs:
+In a host PowerShell 7 shell, stage inputs and run them in the guest:
 
 ```powershell
-just build-service-tests
-if ($LASTEXITCODE -ne 0) { throw 'Service test compilation failed' }
 $selected = & ./tests/sandbox/native/prepare.ps1 `
-    -OutputDirectory (Join-Path $PWD ('test-results/native-' + [guid]::NewGuid().ToString('N'))) `
-    -ServiceTestBinary .tmp/service.test.exe
+    -OutputDirectory (Join-Path $PWD ('test-results/native-' + [guid]::NewGuid().ToString('N')))
 just sandbox-test -InputDirectory $selected.InputDirectory -ScriptPath $selected.ScriptPath -RunAs System -TimeoutSeconds 900
 ```
 
 `just prepare-native-inputs` exposes the same preparer for command-line use.
-Omit `-ServiceTestBinary` for native-only proof. The preparer reads existing
+The preparer reads existing
 artifacts, refuses an existing output directory, and validates PE architectures
 and hashes. `-CheckoutRoot`, `-X64BuildDirectory`,
 `-X86BuildDirectory` and `-Configuration Debug` select alternate builds.
@@ -83,7 +80,7 @@ and hashes. `-CheckoutRoot`, `-X64BuildDirectory`,
 Native unit binaries resolve fixtures through `GO_MAPI_TEST_FIXTURE_ROOT`; CTest
 sets it for local tests and the guest sets it to its staged `fixtures` directory.
 `native-inputs.json` v3 records build locations, checkout identity and selected
-file hashes. Optional service inputs contain only the compiled test binary.
+file hashes.
 Rebuild native tests and prepare inputs again after this change; older binaries
 and manifests are incompatible.
 Retain source/build evidence separately: checkout HEAD alone cannot identify dirty
@@ -91,16 +88,13 @@ inputs used to build an existing binary.
 
 The guest verifies hashes, sets the runtime fixture directory, and runs four
 unit executables plus the matching DLL
-harness for each architecture. Harnesses write the canonical queue. Optional
-service tests change process privilege and create a disabled service fixture;
-the guest requires its initial absence and checks removal afterward. These
-machine effects belong only in the disposable guest.
+harness for each architecture. Harnesses write the canonical queue, which
+belongs only in the disposable guest.
 
 Inspect `output/native-result.json`, the copied manifest and individual command
 stdout/stderr/results. A failure stops subsequent tests. Partial evidence remains
-useful if timeout prevents a final summary. This proves native/direct-DLL and
-optional service-test behavior; installed email and package lifecycle need their
-own journeys.
+useful if timeout prevents a final summary. This proves native/direct-DLL
+behavior; installed email and package lifecycle need their own journeys.
 
 ## Evidence and host contracts
 
@@ -119,10 +113,10 @@ kill processes by name. A failed owned stop records its ID for manual inspection
 
 ```powershell
 just test-windows-tooling
-just test-native-inputs -ServiceTestBinary .tmp/service.test.exe
+just test-native-inputs
 ```
 
 The first runs host script contracts without a guest. The second separately
 requires existing Release artifacts and Windows PowerShell 5.1; it checks staging,
 relocation, hashes, rejection and harmless native exit/stream handling. Neither
-command executes product native/service tests or establishes a real guest pass.
+command executes product native tests or establishes a real guest pass.

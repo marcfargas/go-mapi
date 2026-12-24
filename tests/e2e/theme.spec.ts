@@ -38,7 +38,7 @@ test('follows the system appearance live; a saved override wins and survives rel
   await expect(select).toHaveValue('system');
   await select.selectOption('light');
   await expect(html).toHaveAttribute('data-theme', 'light');
-  expect(saved).toEqual(['light']);
+  await expect.poll(() => saved).toEqual(['light']);
 
   // The override holds against the dark system, also after a restart.
   await app.page.reload();
@@ -48,5 +48,5 @@ test('follows the system appearance live; a saved override wins and survives rel
 
   await select.selectOption('system');
   await expect(html).toHaveAttribute('data-theme', 'dark');
-  expect(saved).toEqual(['light', 'system']);
+  await expect.poll(() => saved).toEqual(['light', 'system']);
 });

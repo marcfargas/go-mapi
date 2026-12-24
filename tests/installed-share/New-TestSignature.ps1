@@ -5,7 +5,8 @@
 .DESCRIPTION
     The certificate has the subject the package manifest requires. Windows trusts
     it only where Test-InstalledShare.ps1 imports the exported public part. The
-    private key is deleted after signing.
+    key exists only in a temporary file, deleted after signing; this machine's
+    certificate stores are not used.
 #>
 [CmdletBinding()]
 param(
@@ -20,13 +21,29 @@ $kits = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kit
 $signtool = Get-ChildItem -Path $kits | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
 if (-not $signtool) { throw 'signtool.exe not found; install the Windows SDK' }
 
-$certificate = New-SelfSignedCertificate -Type Custom -Subject $identity.publisher -KeyUsage DigitalSignature `
-    -FriendlyName 'go-mapi share test' -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(1) `
-    -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+$rsa = [Security.Cryptography.RSACng]::new(2048)
+$subject = [Security.Cryptography.X509Certificates.X500DistinguishedName]::new($identity.publisher)
+$request = [Security.Cryptography.X509Certificates.CertificateRequest]::new($subject, $rsa,
+    [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+$usages = [Security.Cryptography.OidCollection]::new()
+$usages.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3')) | Out-Null # code signing
+$request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($usages, $false))
+$request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new('DigitalSignature', $true))
+$request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true))
+$certificate = $request.CreateSelfSigned([DateTimeOffset]::Now.AddMinutes(-5), [DateTimeOffset]::Now.AddDays(1))
+
+# Actions empties RUNNER_TEMP even when a job is cancelled before the finally block.
+$temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+$pfx = Join-Path $temp "go-mapi-test-signer-$([guid]::NewGuid().ToString('N')).pfx"
+$password = [guid]::NewGuid().ToString('N')
 try {
-    & $signtool.FullName sign /fd SHA256 /sha1 $certificate.Thumbprint $PackagePath
+    [IO.File]::WriteAllBytes($pfx, $certificate.Export('Pfx', $password))
+    & $signtool.FullName sign /fd SHA256 /f $pfx /p $password $PackagePath
     if ($LASTEXITCODE -ne 0) { throw "signtool failed with exit code $LASTEXITCODE" }
-    Export-Certificate -Cert $certificate -FilePath $CertificatePath | Out-Null
+    $publicPart = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CertificatePath)
+    [IO.File]::WriteAllBytes($publicPart, $certificate.Export('Cert'))
 } finally {
-    Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey
+    $certificate.Dispose()
+    $rsa.Dispose()
+    if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx }
 }

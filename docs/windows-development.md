@@ -1,7 +1,7 @@
 # Local Windows development
 
 Use the Windows host for compilation and frontend feedback, and a disposable
-Windows Sandbox for service, registration, certificate and installer effects.
+Windows Sandbox for registration, certificate and installer effects.
 The commands below target the current split user app and system component.
 
 ## Local CI
@@ -11,7 +11,7 @@ Use `just ci` for Windows development feedback. The Just recipe supplies
 `just ci-plan` lists its selected job without executing it. Install act with
 `just setup-act`, then open a fresh shell to refresh PATH.
 The runner mapping executes on the current machine and provides no isolation.
-DLL execution/registration, service tests, signing fixtures and MSI installation
+DLL execution/registration, signing fixtures and MSI installation
 use the disposable Sandbox commands below. GitHub workflows invoke the same
 leaf Just commands and shared GitHub actions; signing and publication retain
 their real hosted environment. `just package-user` selects the unsigned standalone
@@ -72,8 +72,6 @@ of the machine. Build on Windows 11 or Windows Server 2025.
 just test-user
 just check-user
 just e2e-user
-just build-service-windows .tmp/go-mapi-service.exe
-just build-service-tests
 just test-windows-tooling
 
 # Compile both native architectures, including their test binaries.
@@ -82,9 +80,8 @@ just build-native-tests x86
 ```
 
 `just test-system` runs CTest, including a harness that writes to the canonical
-queue. Run that execution in the guest. On Windows, the broader
-`just test-windows` and `just check-portable` recipes also execute service tests;
-their fixture can create a machine service. Use the guest for those recipes.
+queue. Run that execution in the guest, and use the guest for the broader
+`just test-windows` and `just check-portable` recipes on Windows.
 Serialize frontend/Wails build recipes within one checkout: Vite replaces
 `frontend/dist`, which Go embeds. Concurrent builds can temporarily remove those
 inputs and cause a misleading embed failure.
@@ -185,10 +182,9 @@ an isolated runner image, enforce GitHub release permissions or reproduce OIDC.
 The other Windows jobs reject act before machine-changing work.
 
 Build and package implementations live beside their components: app commands in
-`src/app`, machine packaging and lifecycle tests in `src/installer/msi`, signing
+`src/app`, machine packaging in `src/installer/msi`, signing
 support in `distribution/signing`, and desktop/performance probes in `tests`.
-`just test-windows-tooling`, `just test-msi-tooling` and
-`just test-attachment-tooling` exercise these owners without installing the product.
+`just test-windows-tooling` and `just test-attachment-tooling` exercise these owners without installing the product.
 The removed `scripts/` directory has no replacement general-purpose script area.
 Existing immutable app manifests retain explicit compatibility with their original
 builder identifiers; new manifests identify the public Just command.

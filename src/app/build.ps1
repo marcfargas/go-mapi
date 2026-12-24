@@ -132,7 +132,17 @@ if ($Release) {
         }
     }
 }
-if (Test-Path -LiteralPath (Join-Path $RepoRoot '.git')) {
+# The source may be a subdirectory of a Git checkout. Use the checkout's commit
+# only if that commit contains this script here: an archive unpacked inside an
+# unrelated checkout must still state its own commit.
+function Test-CommittedSource {
+    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
+    # Windows PowerShell turns redirected native stderr into error records.
+    $ErrorActionPreference = 'Continue'
+    & git -C $RepoRoot rev-parse --verify --quiet 'HEAD:./src/app/build.ps1' *> $null
+    return $LASTEXITCODE -eq 0
+}
+if ((Test-Path -LiteralPath (Join-Path $RepoRoot '.git')) -or (Test-CommittedSource)) {
     $actualSourceCommit = ((& git -C $RepoRoot rev-parse HEAD) -join '').Trim().ToLowerInvariant()
     if ($LASTEXITCODE -ne 0 -or $actualSourceCommit -notmatch '^[0-9a-f]{40}$') { throw 'Build requires a Git source commit' }
     if ($SourceCommit -and $SourceCommit.ToLowerInvariant() -ne $actualSourceCommit) { throw 'Requested source commit differs from checkout' }

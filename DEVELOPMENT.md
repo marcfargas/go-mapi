@@ -8,8 +8,8 @@ For contributors and maintainers. See [README](README.md) for installation and
 Simple MAPI callers load the machine-wide x86/x64 interceptor, which writes
 queue-v1 messages and owned attachments under `%LOCALAPPDATA%\go-mapi\queue`.
 The signed-in user's Wails/tray app consumes that queue and creates Gmail drafts.
-The resident LocalSystem service maintains the installed system or suite MSI;
-it does not process mail or own users' Gmail credentials.
+A scheduled task runs `go-mapi.exe --update-check-silent` as SYSTEM to update the
+machine-wide MSI; it does not process mail or own users' Gmail credentials.
 
 | Area | Source | Responsibility |
 | --- | --- | --- |
@@ -17,8 +17,7 @@ it does not process mail or own users' Gmail credentials.
 | Windows 11 share | `src/shell/`, `src/installer/msix/` | Share receiver and Explorer command (queue-v1 producers), and the package that registers them |
 | Shared core | `internal/mapi/` | Protocol validation, watcher, Gmail client and MIME |
 | User app | `src/app/`, `src/app/frontend/` | OAuth, tray/window, queue consumer, settings and update guidance |
-| Machine updater | `src/service/`, `src/service/cmd/go-mapi-service/` | Health, authenticated targets, protected staging and MSI update recovery |
-| Machine installers | `src/installer/msi/` | Mutually exclusive system/suite products, service and machine registration |
+| Machine installer | `src/installer/msi/` | The machine-wide MSI: app, interceptor, share package, mail registration and update task |
 | Development commands | `Justfile`, `.github/actions/`, component build/test files | Shared development commands, packaging and hosted orchestration |
 | Test journeys | `tests/e2e/`, `tests/sandbox/` | Browser UI checks and disposable Windows guest programs |
 
@@ -30,8 +29,8 @@ It is historical evidence, not current v4 RDS qualification.
 `components.json` defines independent component versions and compatibility
 ranges. Read [queue-v1](docs/protocols/queue-v1.md) and
 [component compatibility](docs/component-compatibility.md) before changing either
-boundary. System MSI includes interceptor/service; suite also includes the
-machine-distributed app. Per-user app packages remain independent.
+boundary. The machine-wide MSI includes the app and the interceptor. Per-user app
+packages remain independent.
 
 ## Set up and build
 
@@ -52,7 +51,6 @@ fixture credentials establish compilation only and cannot qualify sign-in.
 ```powershell
 just build-system                 # x86 and x64 interceptor; x64 includes src/shell
 just package-shell <version>      # unsigned release/msix/go-mapi-shell.msix
-just build-service-windows        # versioned service executable
 just build-user                   # src/app/build/bin/go-mapi.exe
 just dev-user                     # development build with devtools, then launch
 ```
@@ -78,18 +76,15 @@ just build-frontend
 go test -race ./internal/mapi/... ./src/app/...
 ```
 
-CI's Windows race job also includes the service package. On Windows,
-`just check-portable`, `just test-windows`, native DLL harness execution and
-service tests have machine or canonical-queue effects. Run those in disposable
+On Windows, `just check-portable`, `just test-windows` and native DLL harness
+execution have machine or canonical-queue effects. Run those in disposable
 Windows; do not treat their names as proof they are host safe.
 
 For x86/x64 test compilation, fixture staging and SYSTEM guest execution, use the
 [Sandbox procedure](tests/sandbox/README.md). Its host staging contracts require
 built artifacts and are separately selectable with `just test-native-inputs`.
-For actual producer/consumer integration, installed MSI lifecycle and unattended
-system/suite updater scenarios, follow the
-[component integration gate](docs/component-integration-gate.md). That document
-maps CI jobs, fixture signing, evidence and the separate reboot/no-user phases.
+For actual producer/consumer integration, follow the
+[component integration gate](docs/component-integration-gate.md).
 For ordinary-user Explorer Send-To through Gmail, use
 [email integration verification](docs/email-integration-verification.md).
 
@@ -106,7 +101,7 @@ Development versions use odd-major SemVer with an `alpha`, `beta` or `nightly`
 identifier. Stable versions use an even major without a prerelease identifier;
 `4.0.0` is a stable release identity. Select each component and package version
 explicitly before promotion. Stable `3.0.x` versions are a legacy exception.
-The app, interceptor and service have separate version files; a package release
+The app and interceptor have separate version files; a package release
 also has its own identity. A repository tag alone does not establish compatibility.
 
 `just build-user-release` and `just build-system-release` enforce release-version

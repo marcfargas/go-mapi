@@ -121,6 +121,24 @@ try {
     Assert ((Get-Content (Join-Path $appRoot 'src/app/VERSION') -Raw).Trim() -eq '0.0.0-dev') 'temporary VERSION not restored'
     Remove-Item (Join-Path $appRoot 'src/app/build/appicon.png') -Force
 
+    # The source can be a subdirectory of a checkout. Only a commit that contains
+    # it there identifies it; an archive unpacked in a checkout is not that commit.
+    function Invoke-Git { & git -C $temp -c user.name=test -c user.email=test@example.test -c commit.gpgsign=false @args; if ($LASTEXITCODE -ne 0) { throw "git $args failed" } }
+    $nested = Join-Path $temp 'nested'
+    Reject { & $builder -UseEnvironmentCredentials -OutputDirectory $nested } 'source outside Git without a commit'
+    Invoke-Git init --quiet
+    Invoke-Git commit --quiet --allow-empty -m 'unrelated'
+    Reject { & $builder -UseEnvironmentCredentials -OutputDirectory $nested } 'untracked source inside a checkout'
+    & $builder -UseEnvironmentCredentials -SourceCommit ('a' * 40) -OutputDirectory $nested
+    Assert ((Get-Content (Join-Path $nested 'app-artifacts.json') -Raw | ConvertFrom-Json).source.commit -eq ('a' * 40)) 'archived source lost its stated commit'
+    Invoke-Git add appcase/src/app/build.ps1
+    Reject { & $builder -UseEnvironmentCredentials -OutputDirectory $nested } 'staged but uncommitted source'
+    Invoke-Git commit --quiet -m 'source'
+    $head = Invoke-Git rev-parse HEAD
+    & $builder -UseEnvironmentCredentials -OutputDirectory $nested
+    Assert ((Get-Content (Join-Path $nested 'app-artifacts.json') -Raw | ConvertFrom-Json).source.commit -eq $head) 'subdirectory build did not record the checkout commit'
+    Reject { & $builder -UseEnvironmentCredentials -SourceCommit ('a' * 40) -OutputDirectory $nested } 'commit that differs from the enclosing checkout'
+
     Write-Host 'App build output and rollback contracts passed'
 } finally {
     $env:GOMAPI_OAUTH_CLIENT_ID=$oldClient; $env:GOMAPI_OAUTH_CLIENT_SECRET=$oldSecret
