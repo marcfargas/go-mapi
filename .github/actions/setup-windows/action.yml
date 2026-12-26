@@ -5,7 +5,7 @@ inputs:
     description: Space-separated native, user and packages tool groups
     default: native user packages
   install:
-    description: Permit missing-tool installation; local act packaging disables this
+    description: Permit missing-tool installation
     default: 'true'
 runs:
   using: composite

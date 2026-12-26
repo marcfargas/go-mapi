@@ -132,8 +132,14 @@ TEST_CASE_FIXTURE(Fixture, "files selected in Explorer become attachments") {
     published = go_mapi::PublishFiles({Write(L"\u00f1.txt", "first").wstring(), Write("b.txt", "second").wstring()});
 
     const std::string json = Read(published);
+    CHECK(Has(json, "\"subject\":\"\xC3\xB1.txt (+1 more)\""));
     CHECK(Has(json, "\"bodyFormat\":\"plain\""));
     CHECK(Has(json, "\"filename\":\"\xC3\xB1.txt\""));
     CHECK(Has(json, "\"filename\":\"b.txt\""));
     CHECK(Read(fs::path(published).replace_extension() / "b.txt") == "second");
+}
+
+TEST_CASE_FIXTURE(Fixture, "one file selected in Explorer names the subject") {
+    published = go_mapi::PublishFiles({Write(L"a\u00f1o 1.txt", "first").wstring()});
+    CHECK(Has(Read(published), "\"subject\":\"a\xC3\xB1o 1.txt\""));
 }

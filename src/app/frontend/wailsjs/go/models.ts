@@ -99,6 +99,7 @@ export namespace main {
 	    updateActionUrl?: string;
 	    updateActionLabel?: string;
 	    enabled: boolean;
+	    disabledByPolicy?: boolean;
 	    updateChannel?: string;
 	    interceptorLatestVersion?: string;
 	    interceptorUpdateAvailable?: boolean;
@@ -123,6 +124,7 @@ export namespace main {
 	        this.updateActionUrl = source["updateActionUrl"];
 	        this.updateActionLabel = source["updateActionLabel"];
 	        this.enabled = source["enabled"];
+	        this.disabledByPolicy = source["disabledByPolicy"];
 	        this.updateChannel = source["updateChannel"];
 	        this.interceptorLatestVersion = source["interceptorLatestVersion"];
 	        this.interceptorUpdateAvailable = source["interceptorUpdateAvailable"];

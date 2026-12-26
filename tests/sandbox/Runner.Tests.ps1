@@ -22,7 +22,7 @@ function Reject([scriptblock]$Action, [string]$Pattern) {
 
 try {
     # Exercise real native process handling, with a harmless child PowerShell in place of wsb.
-    $pwsh = (Get-Command pwsh -CommandType Application).Source
+    $pwsh = (Get-Command pwsh -CommandType Application | Select-Object -First 1).Source
     $invokeNative = ${function:Invoke-WsbProcess}
     $result = Invoke-WsbProcess -FilePath $pwsh -Arguments @('-NoProfile', '-Command', '[Console]::Out.Write(''json stdout''); [Console]::Error.Write(''separate diagnostic''); exit 9') -TimeoutMilliseconds 10000
     Assert ($result.ExitCode -eq 9 -and $result.Stdout -eq 'json stdout' -and $result.Stderr -eq 'separate diagnostic') 'Native exit/stream separation failed'

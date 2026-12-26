@@ -45,9 +45,16 @@
     update.updateChannel === 'edge' ? 'edge' : 'stable',
   );
   const canSelectChannel = $derived(
+    !update.disabledByPolicy &&
     update.distributionChannel !== 'machine' &&
     update.distributionChannel !== 'unknown' &&
     update.distributionChannel !== 'store',
+  );
+
+  const canCheck = $derived(
+    !update.disabledByPolicy &&
+    update.distributionChannel !== 'machine' &&
+    update.distributionChannel !== 'unknown',
   );
 
   /** Render the last-checked timestamp in a user-friendly form. */
@@ -201,14 +208,14 @@
         </dd>
       </dl>
 
-      {#if update.distributionChannel !== 'machine' && update.distributionChannel !== 'unknown'}
+      {#if canCheck}
       <p class="default-note">
         Background update checks are <strong>enabled by default</strong>.
         You can turn them off from the tray menu.
       </p>
       {/if}
 
-      {#if update.distributionChannel !== 'machine' && update.distributionChannel !== 'unknown'}
+      {#if canCheck}
       <div class="manual">
         <button
           type="button"

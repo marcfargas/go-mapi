@@ -903,6 +903,11 @@ func (a *App) checkUpdates(ctx context.Context, force bool) error {
 	}
 	a.updateCheckMu.Lock()
 	defer a.updateCheckMu.Unlock()
+	// The machine policy outranks the user preference and forced checks. Read
+	// it under the lock so a queued check sees a change made while it waited.
+	if updateChecksDisabledByPolicy() {
+		return nil
+	}
 	enabled := a.isUpdateChecksEnabled()
 	version := a.updateVersion
 	if version == "" {

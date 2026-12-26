@@ -2,22 +2,8 @@
 
 Use the Windows host for compilation and frontend feedback, and a disposable
 Windows Sandbox for registration, certificate and installer effects.
-The commands below target the current split user app and system component.
-
-## Local CI
-
-Use `just ci` for Windows development feedback. The Just recipe supplies
-`act -P windows-latest=-self-hosted` and selects the host-only check job;
-`just ci-plan` lists its selected job without executing it. Install act with
-`just setup-act`, then open a fresh shell to refresh PATH.
-The runner mapping executes on the current machine and provides no isolation.
-DLL execution/registration, signing fixtures and MSI installation
-use the disposable Sandbox commands below. GitHub workflows invoke the same
-leaf Just commands and shared GitHub actions; signing and publication retain
-their real hosted environment. `just package-user` selects the unsigned standalone
-leg of the app packaging job and prints its retained artifact directory under
-`release/act/`. It rebuilds the app inside act's workspace instead of depending on
-ignored host outputs. `just ci-plan app-packages` lists that job.
+The commands below target the current machine-wide MSI and the Windows 11 shell
+package it installs.
 
 ## Install tools
 
@@ -25,7 +11,7 @@ Scoop is preferred. Open a fresh PowerShell after installing tools so its PATH
 includes the new directories.
 
 ```powershell
-scoop install go cmake ninja just uv mingw-mstorsjo-llvm-ucrt windows-sdk-buildtools
+scoop install go cmake ninja just mingw-mstorsjo-llvm-ucrt windows-sdk-buildtools
 scoop bucket add extras
 scoop install nsis@3.11
 scoop bucket add versions
@@ -42,8 +28,8 @@ npx playwright install chromium
 
 The project qualifies Go 1.25.x, Wails 2.12.0, NSIS 3.11 and .NET 8. WiX 4.0.5
 is restored by the MSI projects; a global WiX installation is unnecessary.
-Node 20 is used by CI and by the qualified local setup. The box's preinstalled
-Node 26 failed the Vitest localStorage setup; use Node 20 for this checkout.
+CI uses Node 22; `just doctor-windows` accepts Node 20 or 22. The box's preinstalled
+Node 26 failed the Vitest localStorage setup; use Node 20 or 22 for this checkout.
 Scoop can keep both versions installed. Verify `node --version` in the build
 shell. Do not change the dependency lockfile merely to set up the box.
 
@@ -55,8 +41,7 @@ $env:GOTOOLCHAIN = 'go1.25.14'
 just doctor-windows
 ```
 
-GitHub runner setup belongs to the shared `setup-windows` action. Local act
-packaging checks and resolves already installed tools; it does not install them.
+GitHub runner setup belongs to the shared `setup-windows` action.
 Scoop's SDK buildtools package supplies
 `makeappx.exe` and `signtool.exe` without the full Visual Studio installation.
 `just package-shell` uses `makeappx.exe`; sign its output before `just package-msi`.
@@ -72,7 +57,8 @@ of the machine. Build on Windows 11 or Windows Server 2025.
 just test-user
 just check-user
 just e2e-user
-just test-windows-tooling
+just test-windows-tooling        # includes just test-release
+just check-windows               # doctor-windows and every check above except e2e-user
 
 # Compile both native architectures, including their test binaries.
 just build-native-tests x64
@@ -100,14 +86,10 @@ queries its `/machine/system/targets.json` endpoint. For disposable package
 fixtures use the origin selected by the machine test scripts; do not embed that
 origin in a distributable release.
 
-`just package-user` runs CI's unsigned MSIX/NSIS validation with explicit fixture
-credentials and the source version; these packages are not release artifacts. Real user
-releases use the unified release workflow's tag/version, signing and publication gates.
-The shared `package-user` action packages the selected EXE and build manifest;
-its identity and version inputs do not depend on a mutable checkout version.
-`just package-system` and `just package-suite` build machine packages from explicit
-input manifests. Read component READMEs for those contracts. The retired combined
-installer and Inno/native-host flow are not current verification paths.
+`just package-shell` and `just package-msi` build the shell package and the MSI from
+the app and interceptor outputs. The MSI also needs the arm64 interceptor, which
+`just build-system` does not build: run `just build-native-tests arm64`. Releases come from the release workflow, which owns
+the tag, version, signing and publication gates.
 
 ## Windows Sandbox and Crabbox
 
@@ -173,13 +155,10 @@ alone does not prove automatic selection.
 
 ## Command ownership
 
-Just owns development commands. GitHub workflows call those commands and own
-runner provisioning, dependencies, artifact transport, signing and publication.
-The local `just ci` wrapper fixes the Windows runner mapping and defaults to
-`windows-check`. `just package-user` selects unsigned standalone packaging using
-the source version. Other job names are refused. act does not supply
-an isolated runner image, enforce GitHub release permissions or reproduce OIDC.
-The other Windows jobs reject act before machine-changing work.
+Just owns development commands. GitHub workflows call the same component scripts and
+own runner provisioning, dependencies, artifact transport, signing and publication.
+Recipes that depend on `_require-disposable` refuse to run on a development host,
+including under act.
 
 Build and package implementations live beside their components: app commands in
 `src/app`, machine packaging in `src/installer/msi`, signing

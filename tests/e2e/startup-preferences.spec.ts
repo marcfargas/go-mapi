@@ -32,11 +32,13 @@ test('simulated preference survives reload while disclosure resets; keyboard con
   await expect(checkbox).toHaveCount(0);
   expect(writes).toEqual([]);
   await app.page.keyboard.press('Enter');
+  await expect(checkbox).toBeVisible();
   await preferences.press('Tab');
   await expect(checkbox).toBeFocused();
   await app.page.keyboard.press('Space');
+  await expect.poll(() => writes).toEqual([false]);
+  await expect(checkbox).not.toHaveAttribute('aria-disabled', 'true');
   await expect(checkbox).not.toBeChecked();
-  expect(writes).toEqual([false]);
   await preferences.click();
   await app.page.reload();
   await expect(preferences).toHaveAttribute('aria-expanded', 'false');
@@ -79,20 +81,25 @@ test('simulated backend warning and rejected write remain visible with Preferenc
 // Item 11: a keyboard-activated startup write must not drop focus to the
 // document. Chromium applies the HTML focus fixup rule (disabled or removed
 // focused element -> body), which jsdom does not, so these run in Playwright.
-// The delayed variants force the pending state across a rendering step.
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// The held variants keep the write pending until the test releases its reply.
+function heldReply() {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  return { released, release };
+}
 
-for (const delayMs of [300, 0]) {
-  test(`simulated ${delayMs ? 'delayed' : 'fast'} keyboard toggle keeps focus on the checkbox`, async ({ app }) => {
+for (const held of [true, false]) {
+  test(`simulated ${held ? 'delayed' : 'fast'} keyboard toggle keeps focus on the checkbox`, async ({ app }) => {
     let startup: Startup = { backend: 'standalone', requested: true, registered: true, effective: 'enabled' };
     const writes: boolean[] = [];
+    const reply = heldReply();
     await app.page.route('**/__e2e/call', async (route) => {
       const { method, args } = route.request().postDataJSON() as { method: string; args?: unknown[] };
       if (method === 'GetStartupState') return route.fulfill({ json: startup });
       if (method === 'SetAutostartEnabled') {
         const requested = Boolean(args?.[0]);
         writes.push(requested);
-        if (delayMs) await delay(delayMs);
+        if (held) await reply.released;
         startup = { backend: 'standalone', requested, registered: requested, effective: requested ? 'enabled' : 'disabled' };
         return route.fulfill({ json: startup });
       }
@@ -103,13 +110,15 @@ for (const delayMs of [300, 0]) {
     const checkbox = app.page.getByRole('checkbox', { name: /Start go-mapi when I sign in/ });
     await preferences.focus();
     await app.page.keyboard.press('Enter');
+    await expect(checkbox).toBeVisible();
     await app.page.keyboard.press('Tab');
     await expect(checkbox).toBeFocused();
     await app.page.keyboard.press('Space');
-    if (delayMs) {
+    if (held) {
       await expect(checkbox).toHaveAttribute('aria-disabled', 'true');
       await expect(checkbox).toBeFocused();
       await app.page.keyboard.press('Space');
+      reply.release();
     }
     await expect(checkbox).not.toHaveAttribute('aria-disabled', 'true');
     await expect(checkbox).not.toBeChecked();
@@ -122,12 +131,13 @@ for (const preferencesOpen of [false, true]) {
   test(`simulated keyboard Fix startup with Preferences ${preferencesOpen ? 'open' : 'closed'} moves focus predictably`, async ({ app }) => {
     let startup: Startup = { backend: 'standalone', requested: true, registered: false, effective: 'missing', warning: 'Startup is requested but not registered.' };
     const writes: boolean[] = [];
+    const reply = heldReply();
     await app.page.route('**/__e2e/call', async (route) => {
       const { method, args } = route.request().postDataJSON() as { method: string; args?: unknown[] };
       if (method === 'GetStartupState') return route.fulfill({ json: startup });
       if (method === 'SetAutostartEnabled') {
         writes.push(Boolean(args?.[0]));
-        await delay(300);
+        await reply.released;
         startup = { backend: 'standalone', requested: true, registered: true, effective: 'enabled' };
         return route.fulfill({ json: startup });
       }
@@ -148,6 +158,7 @@ for (const preferencesOpen of [false, true]) {
     await expect(fix).toHaveAttribute('aria-disabled', 'true');
     await expect(fix).toBeFocused();
     await app.page.keyboard.press('Enter');
+    reply.release();
     await expect(alert).toHaveCount(0);
     await expect(preferencesOpen ? checkbox : preferences).toBeFocused();
     expect(writes).toEqual([true]);
@@ -158,12 +169,13 @@ test('simulated keyboard Fix startup keeps focus when the warning remains', asyn
   const warning = 'Windows could not register startup.';
   const startup: Startup = { backend: 'standalone', requested: true, registered: false, effective: 'error', warning };
   let writes = 0;
+  const reply = heldReply();
   await app.page.route('**/__e2e/call', async (route) => {
     const { method } = route.request().postDataJSON() as { method: string };
     if (method === 'GetStartupState') return route.fulfill({ json: startup });
     if (method === 'SetAutostartEnabled') {
       writes++;
-      await delay(300);
+      await reply.released;
       return route.fulfill({ json: startup });
     }
     return route.continue();
@@ -173,6 +185,7 @@ test('simulated keyboard Fix startup keeps focus when the warning remains', asyn
   await fix.focus();
   await app.page.keyboard.press('Enter');
   await expect(fix).toHaveAttribute('aria-disabled', 'true');
+  reply.release();
   await expect(fix).not.toHaveAttribute('aria-disabled', 'true');
   await expect(fix).toBeVisible();
   await expect(fix).toBeFocused();
@@ -181,13 +194,16 @@ test('simulated keyboard Fix startup keeps focus when the warning remains', asyn
 
 for (const preferencesOpen of [false, true]) {
   test(`simulated keyboard Retry startup status with Preferences ${preferencesOpen ? 'open' : 'closed'} moves focus predictably`, async ({ app }) => {
-    let reads = 0;
+    // The page loaded before the reload may still read the state, so fail every read until the retry.
+    let retrying = false;
+    let retries = 0;
+    const reply = heldReply();
     await app.page.route('**/__e2e/call', async (route) => {
       const { method } = route.request().postDataJSON() as { method: string };
       if (method === 'GetStartupState') {
-        reads++;
-        if (reads === 1) return route.fulfill({ status: 500, json: { error: 'simulated read failure' } });
-        await delay(300);
+        if (!retrying) return route.fulfill({ status: 500, json: { error: 'simulated read failure' } });
+        retries++;
+        await reply.released;
         return route.fulfill({ json: { backend: 'standalone', requested: true, registered: true, effective: 'enabled' } });
       }
       return route.continue();
@@ -203,12 +219,14 @@ for (const preferencesOpen of [false, true]) {
       await expect(checkbox).toHaveCount(0);
     }
     await retry.focus();
+    retrying = true;
     await app.page.keyboard.press('Enter');
     await expect(retry).toHaveAttribute('aria-disabled', 'true');
     await expect(retry).toBeFocused();
     await app.page.keyboard.press('Enter');
+    reply.release();
     await expect(alert).toHaveCount(0);
     await expect(preferencesOpen ? checkbox : preferences).toBeFocused();
-    expect(reads).toBe(2);
+    expect(retries).toBe(1);
   });
 }

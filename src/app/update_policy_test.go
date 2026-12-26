@@ -89,3 +89,26 @@ func TestMachineGuidanceUsesCurrentHealthOverHistoricalAmbiguity(t *testing.T) {
 		t.Fatalf("disabled guidance: %+v", got)
 	}
 }
+
+func setUpdateChecksPolicy(t *testing.T, disabled bool) {
+	t.Helper()
+	orig := updateChecksDisabledByPolicy
+	updateChecksDisabledByPolicy = func() bool { return disabled }
+	t.Cleanup(func() { updateChecksDisabledByPolicy = orig })
+}
+
+func TestUpdateChecksPolicyWithholdsCachedOffer(t *testing.T) {
+	offer := UpdateState{
+		Enabled: true, UpdateAvailable: true, InterceptorUpdateAvailable: true,
+		InstallerURL: "i", LatestReleaseURL: "l", UpdateActionURL: "u", UpdateActionLabel: "Update now",
+	}
+	setUpdateChecksPolicy(t, true)
+	want := UpdateState{DisabledByPolicy: true, UpdateGuidance: updatesDisabledGuidance}
+	if got := applyUpdateChecksPolicy(offer); got != want {
+		t.Errorf("policy set: %+v", got)
+	}
+	setUpdateChecksPolicy(t, false)
+	if got := applyUpdateChecksPolicy(offer); got != offer {
+		t.Errorf("policy unset: %+v", got)
+	}
+}

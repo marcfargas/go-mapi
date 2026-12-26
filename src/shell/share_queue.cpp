@@ -85,6 +85,14 @@ Attachment CopyItem(const IStorageItem& item, const StorageFolder& target) {
             static_cast<uint32_t>(std::min<uint64_t>(size, UINT32_MAX))};
 }
 
+// "a.txt" for one file, "a.txt (+2 more)" for three.
+std::string SubjectFromAttachments(const std::vector<Attachment>& attachments) {
+    if (attachments.empty()) return {};
+    std::string subject = attachments.front().filename;
+    if (attachments.size() > 1) subject += " (+" + std::to_string(attachments.size() - 1) + " more)";
+    return subject;
+}
+
 } // namespace
 
 std::wstring PublishShare(const DataPackageView& data) {
@@ -132,6 +140,7 @@ std::wstring PublishFiles(const std::vector<std::wstring>& paths) {
     if (!CopyAttachmentsForStem(message, pending.stem())) {
         throw ShareError("go-mapi could not copy the selected files.");
     }
+    message.subject = SubjectFromAttachments(message.attachments);
     return pending.Publish(message);
 }
 

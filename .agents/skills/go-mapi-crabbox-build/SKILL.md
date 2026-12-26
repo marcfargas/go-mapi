@@ -1,6 +1,6 @@
 ---
 name: go-mapi-crabbox-build
-description: Prepare and build go-mapi's Windows user app and x86/x64 interceptor on the local dev box; package current user NSIS/MSIX and system/suite MSI artifacts. Use Windows Sandbox for machine-changing verification.
+description: Prepare and build go-mapi's Windows user app and x86/x64 interceptor on the local dev box; package the Windows 11 shell MSIX and the machine-wide MSI. Use Windows Sandbox for machine-changing verification.
 ---
 
 # Build go-mapi on Windows
@@ -23,8 +23,7 @@ just build-user
 ```
 
 Developer tool installation and qualified versions are in the guide; GitHub runner
-provisioning belongs to its setup action. Local act packaging checks installed tools
-without installing them. Open a fresh shell
+provisioning belongs to its setup action. Open a fresh shell
 after installation: Just cannot change its parent's PATH. No Azure lease is
 implicit. Native outputs are `src/interceptor/build-{x64,x86}/bin/go-mapi.dll`;
 keep app EXE and `app-artifacts.json` together for packaging and verification.
@@ -37,12 +36,11 @@ Release validation uses `build-user-release`, `build-user-machine` and
 `build-system-release` with valid component versions. Keep temporary version
 fixtures in an isolated source copy; preserve canonical version/track guards.
 
-Use `just package-user` for CI's unsigned user-package validation; real user
-releases use the app release workflow and shared packaging action. Build machine
-packages with `just package-system` or `just package-suite` and explicit manifests. Verify with
-`verify-user-artifact`, `verify-user-distribution`, `verify-system-package` and
-`verify-suite-package`; component READMEs define their contracts. Suite needs a
-machine-distributed app. The combined NSIS installer, Inno/native-host flow and
+Build the arm64 interceptor with `just build-native-tests arm64`. Package with
+`just package-shell`, sign its output, then run `just package-msi`; the
+[MSI README](../../../src/installer/msi/README.md) defines their contract. Check the app
+EXE and its manifest with `just verify-user-artifact`. Signed releases use the release
+workflow. The combined NSIS installer, Inno/native-host flow and
 `npm run build:interceptor` are obsolete, not fallback paths.
 
 Keep unsigned compilation and inspection on the host. Install, update and uninstall

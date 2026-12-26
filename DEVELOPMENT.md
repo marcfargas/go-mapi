@@ -35,7 +35,7 @@ packages remain independent.
 ## Set up and build
 
 Use [Local Windows development](docs/windows-development.md) for the Scoop
-prerequisites, qualified Go 1.25.x / Node 20 / Wails 2.12.0 toolchain, package
+prerequisites, qualified Go 1.25.x / Node 20 or 22 / Wails 2.12.0 toolchain, package
 tools and Sandbox desktop requirements. Commands below run from the repo root.
 
 ```powershell
@@ -65,7 +65,8 @@ required OAuth environment; `just dev-user` builds and launches, without a watch
 just test-user                    # builds frontend; Go core/app plus Vitest
 just check-user                   # Go vet plus Svelte checks
 just e2e-user                     # browser UI with a test Wails bridge/isolated queue
-just test-windows-tooling         # host script contracts; no product install
+just test-release                 # release tag, update manifest and shell package version (PowerShell 7)
+just test-windows-tooling         # host script contracts, with test-release; no product install
 ```
 
 Browser tests do not prove installed MAPI dispatch, real WebView2 behavior or
@@ -174,40 +175,7 @@ families and update ownership.
 
 The production-signed unified `v3.2.0-beta.2` release qualified the compact
 metadata layout, hosted signing and disposable-Windows package/attachment
-acceptance. Published assets remain immutable. Reused-System acceptance uses an
-unpublished draft from the same release workflow; it does not require another
-public release.
-
-For reused-System acceptance, after exact-source push CI passes, tag the
-App-only candidate and dispatch
-`release.yml` with the published System tag and independently downloaded
-`release.json` SHA-256. Download the complete draft to `candidate`, the original
-published bundle to `prior`, and the run's `release-app` / `release-machine`
-artifacts to `receipts/app` / `receipts/machine`. Save the actual draft notes as
-`notes.txt`. Check the packages against the actual assembler and CI receipts:
-
-```powershell
-uv run --script tests/release/Verify-ReusedRelease.py `
-  --prior-release prior/release.json --bundle candidate --receipts receipts `
-  --notes notes.txt --source <candidate-commit> --run-id <release-run> `
-  --run-attempt 1 --output reused-release.json
-pwsh -NoProfile -File tests/release/Prepare-ReusedSuite.ps1 `
-  -PriorBundleDirectory prior -BundleDirectory candidate `
-  -PriorMachineReceiptsDirectory prior-receipts/machine `
-  -MachineReceiptsDirectory receipts/machine -OutputDirectory selected-suite
-just sandbox-test -InputDirectory <absolute-selected-suite> `
-  -ScriptPath Test-ReusedSuite.ps1 -RunAs System -TimeoutSeconds 900
-```
-
-The preparer selects only the two Suite MSIs and their existing compact release
-and signing receipts. The guest uses default Windows signature trust, disables
-its network adapters before installation, installs the old Suite and upgrades
-it to the candidate. It checks MSI registration and Suite ownership, new App
-bytes/version, unchanged service and both interceptor payloads, service health
-and final removal. The existing Sandbox runner exports evidence and disposes
-only its owned guest. Receipt checks alone do not prove Windows trust or an
-installed upgrade; contract tests use inert files. The standalone App's metadata
-and UAC consent paths need separate installed-consumer acceptance.
+acceptance. Published assets remain immutable.
 
 The unpublished beta.3 draft from [run 41741182211](https://github.com/marcfargas/go-mapi/actions/runs/41741182211)
 qualified hosted reuse of beta.2 System. The offline beta.2-to-beta.3 Suite

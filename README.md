@@ -68,7 +68,7 @@ the new MAPI provider.
 
 ## Automatic updates
 
-By default, the MSI registers a daily Windows Scheduled Task (`go-mapi Auto Update`)
+By default, the MSI registers an hourly Windows Scheduled Task (`go-mapi Auto Update`)
 that checks `https://updates.lachispa.dev/marcfargas/go-mapi/desktop/latest.yml`,
 downloads the signed MSI, verifies its SHA-256 hash and Windows Authenticode
 signature, and installs it silently without forcing a reboot.
@@ -77,7 +77,9 @@ You can also check for updates from the app window (**Updates**) or tray menu.
 Update checks never include email, account, or message data.
 
 Administrators can opt out at install time (`AUTOUPDATE=0`) or via Group Policy
-(`HKLM\SOFTWARE\Policies\go-mapi\DisableAutoUpdate = 1`). See [ENTERPRISE.md](ENTERPRISE.md).
+(`HKLM\SOFTWARE\Policies\go-mapi\DisableAutoUpdate = 1`).
+`DisableUpdateChecks = 1` under the same key also turns off update checks in the app.
+See [ENTERPRISE.md](ENTERPRISE.md).
 
 ## License
 

@@ -10,6 +10,31 @@ import (
 
 const storeUpdatesURI = "ms-windows-store://downloadsandupdates"
 
+const updatesDisabledGuidance = "Update checks are turned off by your organization."
+
+// updateChecksDisabledByPolicy reads the machine DisableUpdateChecks policy on
+// each call, so a Group Policy change applies to a running app. Always false
+// outside Windows. It is a variable so tests can set either policy state.
+var updateChecksDisabledByPolicy = func() bool { return isPolicyDisabled("DisableUpdateChecks") }
+
+// applyUpdateChecksPolicy withholds every update offer while the machine policy
+// disables update checks. It leaves the user's saved preference untouched.
+func applyUpdateChecksPolicy(state UpdateState) UpdateState {
+	if !updateChecksDisabledByPolicy() {
+		return state
+	}
+	state.DisabledByPolicy = true
+	state.Enabled = false
+	state.UpdateAvailable = false
+	state.InterceptorUpdateAvailable = false
+	state.InstallerURL = ""
+	state.LatestReleaseURL = ""
+	state.UpdateActionURL = ""
+	state.UpdateActionLabel = ""
+	state.UpdateGuidance = updatesDisabledGuidance
+	return state
+}
+
 // publicMachineStatus is supplied by a platform-specific, read-only reader.
 // A missing or untrusted publication is never evidence of managed updates.
 type publicMachineStatus struct {

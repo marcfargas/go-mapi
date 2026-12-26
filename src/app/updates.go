@@ -50,6 +50,10 @@ type UpdateState struct {
 	// can render the toggle state without reading settings themselves.
 	Enabled bool `json:"enabled"`
 
+	// DisabledByPolicy is true when the machine DisableUpdateChecks policy
+	// turns update checks off, whatever the user's preference says.
+	DisabledByPolicy bool `json:"disabledByPolicy,omitempty"`
+
 	// UpdateChannel mirrors AppSettings.UpdateChannel ("stable" | "edge").
 	UpdateChannel string `json:"updateChannel,omitempty"`
 

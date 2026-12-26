@@ -27,6 +27,7 @@ var RequiredInterceptorMin = "4.0.0-0"
 var RequiredInterceptorMax = ""
 
 func main() {
+	detachWorkingDir()
 	if len(os.Args) == 2 && os.Args[1] == "--update-check-silent" {
 		if err := runSilentAutoUpdate(context.Background()); err != nil {
 			logError("%v", err)

@@ -17,13 +17,12 @@ the relevant journey. These guides supply the procedure even without shared skil
 | Frontend | `just build-frontend`, frontend Vitest/Svelte checks, `just e2e-user`. Playwright's test bridge/isolated queue does not prove native desktop or OAuth. |
 | Core/app | `just test-user`, `just check-user`; frontend build precedes direct Go tests. Repeat interactive-session failures in a desktop before diagnosing a regression. |
 | Native | Compile on host with `just build-native-tests x64`, `just build-native-tests x86`; stage via `just prepare-native-inputs`, execute via `just sandbox-test`. Follow the [selected-input procedure](../../../tests/sandbox/README.md#native-feedback). Runtime fixtures use `GO_MAPI_TEST_FIXTURE_ROOT` and the v3 staging manifest. |
-| Packages | Maintained `verify-*` commands inspect NSIS/MSIX/MSI artifacts; installation, repair, upgrade, uninstall and machine signing fixtures execute in the guest. |
+| Packages | `just test-release` checks the release manifest and shell package version; `just verify-user-artifact` checks the app EXE and its manifest; installation, repair, upgrade, uninstall and machine signing fixtures execute in the guest. |
 | Windows e2e / installed email | The default `just e2e-system-windows` suite requires native x86/x64 artifacts/versions and `-Manifest <release.json> -SuiteMsi <suite.msi> -EvidenceDirectory <output>`. It installs the selected Suite in a fresh Sandbox and exercises the real Explorer menu → queue → App → isolated draft fixture as the existing ordinary desktop user, then native queue integration with a compiled app probe. It builds the fake/probe automatically. See the [suite guide](../../../docs/component-integration-gate.md) and [installed attachment regression](../../../tests/installed-attachment/README.md) for prerequisites, receipts and cleanup. Hosted CI explicitly uses `-ComponentOnly`; that does not qualify installed Explorer. The lower-level direct-DLL smoke remains supplemental. [Email verification](../../../docs/email-integration-verification.md) retains live Google consent and other OS/channel acceptance. |
 
 Native harnesses write the canonical queue. On Windows, `just check-portable`,
 `test-windows` and race recipes require disposable execution; compilation
-alone is host safe. `just ci` supplies `act -P windows-latest=-self-hosted` for
-host checks only: that mapping provides no isolation. Do not install/register
+alone is host safe. `just check-windows` runs the host checks. Do not install/register
 DLLs, import trust or build signing fixtures on the dev host.
 
 ## Execute and retain

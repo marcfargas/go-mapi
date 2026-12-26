@@ -114,3 +114,17 @@ describe('UpdatePanel channel guidance', () => {
     expect((getByLabelText('Release channel') as HTMLSelectElement).disabled).toBe(false);
   });
 });
+
+describe('UpdatePanel with update checks disabled by policy', () => {
+  it('explains the policy and offers no check, channel or update control', () => {
+    const update = state({
+      distributionChannel: 'standalone', disabledByPolicy: true, enabled: false,
+      updateGuidance: 'Update checks are turned off by your organization.',
+    });
+    const { getByText, queryByRole, queryByLabelText, queryByText } = render(UpdatePanel, { props: { update, onClose: vi.fn() } });
+    expect(getByText('Update checks are turned off by your organization.')).toBeInTheDocument();
+    expect(queryByRole('button', { name: /check for updates now/i })).toBeNull();
+    expect(queryByLabelText('Release channel')).toBeNull();
+    expect(queryByText(/enabled by default/i)).toBeNull();
+  });
+});

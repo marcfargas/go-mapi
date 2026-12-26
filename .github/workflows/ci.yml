@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.14'
+          # The default pattern finds no go.sum at the root, which turned caching off.
+          cache-dependency-path: |
+            internal/mapi/go.sum
+            src/app/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -28,10 +32,11 @@ jobs:
         run: npm run -w @marcfargas/go-mapi-app-frontend test:run
       - name: Build frontend
         run: npm run -w @marcfargas/go-mapi-app-frontend build
-      - name: Vet and test Go packages
-        run: |
-          go vet ./internal/mapi/... ./src/app/...
-          go test -count=1 ./internal/mapi/... ./src/app/...
+      # Separate steps: a PowerShell step reports only its last command's exit code.
+      - name: Vet Go packages
+        run: go vet ./internal/mapi/... ./src/app/...
+      - name: Test Go packages
+        run: go test -count=1 ./internal/mapi/... ./src/app/...
 
   interceptor:
     runs-on: windows-latest
@@ -67,23 +72,59 @@ jobs:
             src/interceptor/build-x64/bin/go-mapi-shell.dll
           if-no-files-found: error
 
-  msi-package:
+  app-binary:
     runs-on: windows-latest
-    needs: [app-and-frontend, interceptor]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.14'
+          # Its own key: this cache also holds the Wails build.
+          cache-dependency-path: src/app/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: ./.github/actions/setup-windows
+        with:
+          groups: user
+      - name: Build frontend and unsigned app binary
+        env:
+          GOMAPI_OAUTH_CLIENT_ID: ci-validation-client-id
+          GOMAPI_OAUTH_CLIENT_SECRET: ci-validation-client-secret
+        run: |
+          npm ci
+          npm run -w @marcfargas/go-mapi-app-frontend build
+          pwsh -NoProfile -File src/app/build.ps1 -UseEnvironmentCredentials
+      # The installed share test compiles the app package, which embeds the built frontend.
+      - name: Upload app binary and built frontend
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-binary
+          path: |
+            src/app/build/bin/go-mapi.exe
+            src/app/frontend/dist
+          if-no-files-found: error
+
+  msi-package:
+    runs-on: windows-latest
+    needs: [app-binary, interceptor]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.14'
+          cache-dependency-path: |
+            internal/mapi/go.sum
+            src/app/go.sum
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - uses: ./.github/actions/setup-windows
+      # Both paths share src/app, so the archive unpacks there.
+      - name: Download app binary and built frontend
+        uses: actions/download-artifact@v4
         with:
-          groups: native user
+          name: app-binary
+          path: src/app
       - name: Download share receiver and Explorer command
         uses: actions/download-artifact@v4
         with:
@@ -94,14 +135,6 @@ jobs:
         with:
           pattern: interceptor-*
           path: artifacts
-      - name: Build frontend and unsigned app binary
-        env:
-          GOMAPI_OAUTH_CLIENT_ID: ci-validation-client-id
-          GOMAPI_OAUTH_CLIENT_SECRET: ci-validation-client-secret
-        run: |
-          npm ci
-          npm run -w @marcfargas/go-mapi-app-frontend build
-          pwsh -NoProfile -File src/app/build.ps1 -UseEnvironmentCredentials
       - name: Build shell package signed by a throwaway certificate
         run: |
           $version = (Get-Content -Raw src/app/VERSION).Trim()

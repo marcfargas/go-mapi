@@ -2,4 +2,4 @@
 
 package main
 
-func publicUpdateState(raw UpdateState) UpdateState { return raw }
+func publicUpdateState(raw UpdateState) UpdateState { return applyUpdateChecksPolicy(raw) }

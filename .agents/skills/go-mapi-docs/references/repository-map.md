@@ -31,10 +31,9 @@ particular claim. A discovered stale link does not authorize editing it during r
 
 `just doctor-windows` checks the shell's toolchain. Developer installation is in
 the guide; runner provisioning belongs to `.github/actions/setup-windows`.
-`just package-user` selects unsigned CI packaging through act. Ordinary checks do not
-install tooling; source consistency does not establish tool readiness or authority
-to run installation. `just ci` selects host checks through act's self-host mapping,
-which supplies no isolation; machine-changing execution belongs in the guest.
+Ordinary checks do not install tooling; source consistency does not establish tool
+readiness or authority to run installation. `just check-windows` runs the host checks;
+machine-changing execution belongs in the guest.
 
 There is no established documentation publishing provider or dedicated Markdown
 checker in the inspected baseline. Repository edits are the supported local

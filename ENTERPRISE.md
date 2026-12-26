@@ -13,7 +13,7 @@ that installs:
 - `%ProgramFiles%\go-mapi\interceptor\<version>\x86\go-mapi.dll` — 32-bit Simple MAPI provider
 - `%ProgramFiles%\go-mapi\go-mapi-share.exe`, `go-mapi-shell.msix`, `Assets\` and `shell\<version>\go-mapi-shell.dll` — Windows 11 Share target and Explorer menu entry
 - `HKLM\SOFTWARE\Clients\Mail\go-mapi` — expandable `DLLPath` (`%PROCESSOR_ARCHITECTURE%`)
-- Optional all-users logon startup (`HKLM\...\Run\go-mapi`) and daily SYSTEM update task (`go-mapi Auto Update`)
+- Optional all-users logon startup (`HKLM\...\Run\go-mapi`) and hourly SYSTEM update task (`go-mapi Auto Update`)
 
 There is no resident background service. Each Windows user owns their own
 settings (`%APPDATA%\go-mapi`), queue (`%LOCALAPPDATA%\go-mapi\queue`), and
@@ -65,7 +65,7 @@ msiexec.exe /i "go-mapi-4.0.0-x64.msi" AUTOUPDATE=0 AUTOSTART=0 /qn /norestart
 | Registry key / value (`HKLM\SOFTWARE\Policies\go-mapi`) | Type | Effect |
 | --- | --- | --- |
 | `DisableAutoUpdate` = `1` | `REG_DWORD` | Disables the `go-mapi Auto Update` SYSTEM Scheduled Task (`--update-check-silent`). |
-| `DisableUpdateChecks` = `1` | `REG_DWORD` | Disables both the Scheduled Task and in-app update checks. |
+| `DisableUpdateChecks` = `1` | `REG_DWORD` | Disables both the Scheduled Task and in-app update checks. The app looks up no new version, offers no update, and greys out **Check for updates** and **Check for updates now** in the notification-area menu. Each user's saved preference is kept. |
 
 Per-user settings in `%APPDATA%\go-mapi\settings.json`:
 - `"mode"`: `"manual"` (default) or `"auto-draft"` (invalid values are reported rather than silently changed)

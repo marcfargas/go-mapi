@@ -141,10 +141,21 @@ func (a *App) onTrayReady() {
 	mToggleUpdates := systray.AddMenuItemCheckbox(
 		"Check for updates",
 		"Background check every 24 hours and on startup",
-		a.isUpdateChecksEnabled(),
+		a.isUpdateChecksEnabled() && !updateChecksDisabledByPolicy(),
 	)
 	// D-06: manual action bypasses the 24h cadence.
 	mCheckNow := systray.AddMenuItem("Check for updates now", "Check for a newer release")
+	// setUpdateControls greys out both items while machine policy disables checks.
+	setUpdateControls := func(s UpdateState) {
+		if s.DisabledByPolicy {
+			mToggleUpdates.Disable()
+			mCheckNow.Disable()
+		} else {
+			mToggleUpdates.Enable()
+			mCheckNow.Enable()
+		}
+	}
+	setUpdateControls(a.GetUpdateState())
 	// The "Download" row only lights up when an update is available (D-03 + REL-04):
 	// clicking it opens the validated download page in the user's browser. It NEVER
 	// launches an installer, quits-and-installs, or replaces the running binary.
@@ -220,6 +231,7 @@ func (a *App) onTrayReady() {
 				} else {
 					mToggleUpdates.Uncheck()
 				}
+				setUpdateControls(snap)
 				if snap.UpdateAvailable && validUpdateActionURL(snap) {
 					mDownload.SetTitle(snap.UpdateActionLabel)
 					mDownload.Show()
