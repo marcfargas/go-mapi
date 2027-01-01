@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 )
@@ -17,17 +16,26 @@ func TestAppPresenceStartRefreshesAndCleansUp(t *testing.T) {
 
 	presence := newAppPresence(root)
 	presence.interval = time.Millisecond
-	// Observe the production cleanup without replacing it, so a failure names
-	// whether the remove ran and what it returned instead of only a stale path.
-	type cleanup struct {
-		err error
-		at  time.Time
+	// Keep the initial write real. Signal the first heartbeat without
+	// replacing the marker while the test reads it.
+	heartbeat := make(chan struct{})
+	productionRefresh := presence.refresh
+	refreshes := 0
+	presence.refresh = func(path string) error {
+		refreshes++
+		switch refreshes {
+		case 1:
+			return productionRefresh(path)
+		case 2:
+			close(heartbeat)
+		}
+		return nil
 	}
-	cleaned := make(chan cleanup, 1)
+	cleaned := make(chan error, 1)
 	productionRemove := presence.remove
 	presence.remove = func(path string) error {
 		err := productionRemove(path)
-		cleaned <- cleanup{err: err, at: time.Now()}
+		cleaned <- err
 		return err
 	}
 	if err := presence.start(ctx); err != nil {
@@ -39,48 +47,23 @@ func TestAppPresenceStartRefreshesAndCleansUp(t *testing.T) {
 		t.Fatalf("marker = %q, %v; want fixed token", got, err)
 	}
 
-	// The production implementation is atomic; use an injected refresh to make
-	// the heartbeat observable without asserting filesystem timestamp precision.
-	var mu sync.Mutex
-	refreshes := 0
-	presence2 := newAppPresence(t.TempDir())
-	presence2.interval = time.Millisecond
-	presence2.refresh = func(string) error {
-		mu.Lock()
-		refreshes++
-		mu.Unlock()
-		return nil
-	}
-	presence2.remove = func(string) error { return nil }
-	ctx2, cancel2 := context.WithCancel(context.Background())
-	defer cancel2()
-	if err := presence2.start(ctx2); err != nil {
-		t.Fatalf("start injected presence: %v", err)
-	}
-	time.Sleep(5 * time.Millisecond)
-	mu.Lock()
-	gotRefreshes := refreshes
-	mu.Unlock()
-	if gotRefreshes < 2 {
-		t.Fatalf("refresh calls = %d, want initial write plus heartbeat", gotRefreshes)
+	select {
+	case <-heartbeat:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no heartbeat after initial marker write")
 	}
 
 	cancel()
-	cancelled := time.Now()
-	deadline := cancelled.Add(time.Second)
-	for {
-		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-			break
+	select {
+	case err := <-cleaned:
+		if err != nil {
+			t.Fatalf("remove marker after cancellation: %v", err)
 		}
-		if time.Now().After(deadline) {
-			select {
-			case got := <-cleaned:
-				t.Fatalf("marker %s was not removed after cancellation: production remove ran %s after cancel and returned %v", path, got.at.Sub(cancelled), got.err)
-			default:
-				t.Fatalf("marker %s was not removed after cancellation: production remove had not run within %s", path, time.Since(cancelled))
-			}
-		}
-		time.Sleep(time.Millisecond)
+	case <-time.After(5 * time.Second):
+		t.Fatal("marker cleanup did not finish after cancellation")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stat marker after cleanup: %v, want file not found", err)
 	}
 }
 

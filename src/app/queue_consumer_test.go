@@ -11,6 +11,10 @@ import (
 	"time"
 )
 
+// Live queue events go through filesystem notification, write debounce and
+// possible read retries. Allow for scheduling delays while waiting for callbacks.
+const queueEventTimeout = 10 * time.Second
+
 func TestQueueConsumerStartsWithoutInterceptor(t *testing.T) {
 	queue := filepath.Join(t.TempDir(), "missing", "queue")
 	consumer, err := newQueueConsumerWithEmitter(context.Background(), queue, func(error) {}, noopEmitter)
@@ -48,7 +52,7 @@ func TestQueueConsumerEmitsCanonicalMessage(t *testing.T) {
 		if got := consumer.watcher.Snapshot(); len(got) != 1 {
 			t.Fatalf("snapshot length = %d, want 1", len(got))
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(queueEventTimeout):
 		t.Fatal("queue update not emitted")
 	}
 }
@@ -89,7 +93,7 @@ func TestQueueConsumerAcceptsQueueV1FixturesAndStagedAttachment(t *testing.T) {
 			}
 			select {
 			case <-emitted:
-			case <-time.After(3 * time.Second):
+			case <-time.After(queueEventTimeout):
 				t.Fatal("queue update not emitted")
 			}
 			messages := consumer.watcher.Snapshot()
@@ -160,7 +164,7 @@ func TestQueueConsumerToleratesAdditiveQueueV1Fields(t *testing.T) {
 	}
 	select {
 	case <-emitted:
-	case <-time.After(3 * time.Second):
+	case <-time.After(queueEventTimeout):
 		t.Fatal("additive descriptor did not reach bridge")
 	}
 	if got := consumer.watcher.Snapshot(); len(got) != 1 || got[0].Message.Subject != "Quarterly report" {
@@ -189,8 +193,11 @@ func TestQueueConsumerQuarantinesIncompatibleProducerVersions(t *testing.T) {
 				t.Fatal(err)
 			}
 			select {
-			case <-errs:
-			case <-time.After(3 * time.Second):
+			case err := <-errs:
+				if err == nil || !strings.Contains(err.Error(), "incompatible producer") {
+					t.Fatalf("expected incompatible producer rejection, got %v", err)
+				}
+			case <-time.After(queueEventTimeout):
 				t.Fatal("incompatible descriptor was not rejected")
 			}
 			if got := consumer.watcher.Snapshot(); len(got) != 0 {
