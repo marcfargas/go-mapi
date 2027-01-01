@@ -23,8 +23,8 @@ Per-session Private Working Set of go-mapi.exe (Wails + WebView2 Evergreen) unde
 
 ## Reproduce
 
-The original direct-Azure provisioner was retired when Windows validation moved
-to brokered CrabBox leases. The guest-side sampler remains at
+The original direct-Azure provisioner was retired. The guest-side
+sampler remains at
 `tests/performance/measure-ram.ps1`; recreate the multi-user scheduled tasks on a
 task-owned Windows lease before using its `-Orchestrate` mode. The checked-in
 CSV is the durable evidence for the original gate.

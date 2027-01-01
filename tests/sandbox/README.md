@@ -13,10 +13,8 @@ hosted CI's explicit component-only coverage.
 
 ## Execution boundary
 
-Crabbox is the preferred lifecycle owner. The native `wsb` runner is a bounded
-workaround until Crabbox demonstrates selected-input isolation, SYSTEM execution,
-retained diagnostics, bounded waits and exact-owned cleanup. Remove the native
-runner and its provider-specific contracts together when that replacement passes.
+The native `wsb` runner shares only selected inputs, supports SYSTEM execution,
+limits how long it waits and retains diagnostics after the guest shuts down.
 
 Run Sandbox commands from an interactive Windows desktop with PowerShell 7 and
 `wsb` on PATH. Session 0 is rejected before launch. The runner refuses existing

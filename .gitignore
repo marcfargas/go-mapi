@@ -72,11 +72,5 @@ tests/e2e/playwright-report/
 tests/e2e/test-results/
 tests/e2e/.cache/
 
-# Local Crabbox failure bundles and run captures
-.crabbox/
-
-# Repo-local agent skills that are not committed (Ticket 581)
-/.agents/crabbox-live-test/
-
 # Per-worktree temporary build and validation artifacts
 .tmp/

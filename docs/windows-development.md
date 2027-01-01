@@ -91,39 +91,15 @@ the app and interceptor outputs. The MSI also needs the arm64 interceptor, which
 `just build-system` does not build: run `just build-native-tests arm64`. Releases come from the release workflow, which owns
 the tag, version, signing and publication gates.
 
-## Windows Sandbox and Crabbox
+## Windows Sandbox
 
-Install the complete matching Windows archive from
-[Crabbox releases](https://github.com/openclaw/crabbox/releases), verify its
-published SHA-256 and keep `crabbox-runtime` beside `crabbox.exe`.
-Crabbox is not currently in the standard Scoop buckets checked during setup.
-Its [Windows Sandbox provider](https://github.com/openclaw/crabbox/blob/main/docs/providers/windows-sandbox.md)
-uses local Windows compute, without Azure credentials or an SSH/rsync transport.
-The repository's `.crabbox.yaml` selects it by default.
+Enable virtualization and the Windows Sandbox feature. Run PowerShell 7 from
+an interactive Windows desktop with `wsb` on PATH. The runner rejects service
+session 0 and refuses to start while another sandbox is running.
 
-In an interactive desktop PowerShell:
-
-```powershell
-crabbox doctor --provider windows-sandbox
-crabbox run -- powershell -NoProfile -Command "Write-Host ok"
-```
-
-Windows Sandbox requires an enabled feature, virtualization and a usable desktop
-session. On this box, Sandbox 0.8.107.0 crashes when launched from service session
-0; the same command succeeds from the existing logged-on desktop session.
-An authorized agent in session 0 can run a temporary scheduled task using that
-user's existing interactive token, collect logs and exit status, and unregister
-the task. No password or new logon is needed. A disconnected desktop session
-still differs from service session 0.
-
-Crabbox 0.80.0 can report unconfirmed viewer ownership after the guest shuts down.
-Preserve its run directory and verify cleanup; do not kill Sandbox processes by
-name. Do not launch another test while an unrelated Sandbox is running.
-Use `just sandbox-smoke`, `just prepare-native-inputs` and `just sandbox-test`
-through the [Sandbox procedure](../tests/sandbox/README.md). The native runner is
-a bounded workaround until Crabbox demonstrates equivalent isolation, SYSTEM
-execution, evidence and owned cleanup. Its implementation and behavioral checks
-live together in `tests/sandbox/`.
+Run `just sandbox-smoke` to check the guest setup. Follow the
+[Sandbox procedure](../tests/sandbox/README.md) to prepare selected inputs with
+`just prepare-native-inputs` and run the guest script with `just sandbox-test`.
 
 Build machine signing fixtures inside the guest: the fixture builder creates
 machine certificates and imports trust before it builds packages. Keep manifests
@@ -147,9 +123,9 @@ RDS/multi-user, live Gmail, native desktop or Store acceptance. Follow
 boundaries. Existing release signing and required CI gates remain separate.
 
 Project agent procedures live under `.agents/skills`: `go-mapi-capture`,
-`go-mapi-docs`, `go-mapi-verification` and `go-mapi-crabbox-build`. Claude
+`go-mapi-docs`, `go-mapi-verification` and `go-mapi-windows-build`. Claude
 entrypoints under `.claude/skills` point to the same maintained source using
-ordinary files so Windows checkout and Crabbox sync require no symlinks.
+ordinary files so Windows checkouts require no symlinks.
 Restart/refresh the target host to test its native skill catalog; source presence
 alone does not prove automatic selection.
 

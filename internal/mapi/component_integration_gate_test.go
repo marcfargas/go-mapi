@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// This is a source-contract guard. The authoritative runtime proof is the
-// CrabBox Windows command; this test ensures later edits cannot silently turn
-// that proof into a combined-installer, MAPISendDocuments, or fixture-only job.
+// The Windows integration script exercises MAPISendMail at runtime. This guard
+// keeps the script from switching to a combined installer, MAPISendDocuments,
+// or fixtures alone.
 func TestComponentIntegrationGateContract(t *testing.T) {
 	repoRoot := filepath.Clean(filepath.Join("..", ".."))
 	script, err := os.ReadFile(filepath.Join(repoRoot, "tests", "sandbox", "component-integration.ps1"))

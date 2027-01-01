@@ -1,5 +1,5 @@
 ---
-name: go-mapi-crabbox-build
+name: go-mapi-windows-build
 description: Prepare and build go-mapi's Windows user app and x86/x64 interceptor on the local dev box; package the Windows 11 shell MSIX and the machine-wide MSI. Use Windows Sandbox for machine-changing verification.
 ---
 
@@ -45,8 +45,7 @@ workflow. The combined NSIS installer, Inno/native-host flow and
 
 Keep unsigned compilation and inspection on the host. Install, update and uninstall
 belong in a disposable guest because they change machine state.
-`.crabbox.yaml` selects local Windows Sandbox; ignored host artifacts/tools are not
-automatically provisioned, and a linked worktree's external `.git` is not a
-self-contained guest repository. Follow the guide for selected inputs and source
+Copy the selected artifacts and tools into the guest. A linked worktree's
+external `.git` points outside the checkout. Follow the guide for source
 identity. Return source/dirty qualifications, artifacts/hashes, commands and
 results; keep signing, reboot/no-user, live Gmail and publication acceptance distinct.
