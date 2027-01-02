@@ -41,9 +41,9 @@ func windowAppearance(theme string, systemDark bool) (windows.Theme, *options.RG
 		titlebar, dark = windows.Dark, true
 	}
 	if dark {
-		return titlebar, options.NewRGB(0x1F, 0x1F, 0x1F)
+		return titlebar, options.NewRGB(0x0E, 0x15, 0x24)
 	}
-	return titlebar, options.NewRGB(0xFF, 0xFF, 0xFF)
+	return titlebar, options.NewRGB(0xFA, 0xF9, 0xF7)
 }
 
 // SetTheme persists the theme preference ("system", "light" or "dark"). The

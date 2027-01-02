@@ -36,7 +36,7 @@
 <style>
   .toggle {
     display: inline-flex;
-    border: 1px solid var(--c-border);
+    border: 1px solid var(--c-control-border);
     border-radius: 4px;
     overflow: hidden;
   }
@@ -55,7 +55,8 @@
   }
 
   .segment:hover:not(.active) {
-    background: var(--c-border);
+    background: var(--c-tint);
+    color: var(--c-accent);
   }
 
   .segment.active {
@@ -66,7 +67,7 @@
   }
 
   .segment:focus-visible {
-    outline: 2px solid var(--c-accent);
+    outline-color: currentColor;
     outline-offset: -2px;
   }
 </style>

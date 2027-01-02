@@ -20,19 +20,25 @@ test('follows the system appearance live; a saved override wins and survives rel
   });
 
   const html = app.page.locator('html');
+  const manual = app.page.getByRole('button', { name: 'Manual' });
   const preferences = app.page.getByRole('button', { name: 'Preferences' });
   const select = app.page.getByRole('combobox', { name: 'Theme' });
 
   await app.page.emulateMedia({ colorScheme: 'light' });
   await app.page.reload();
   await expect(html).toHaveAttribute('data-theme', 'light');
-  await expect(html).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(html).toHaveCSS('background-color', 'rgb(250, 249, 247)');
+  await expect(app.page.locator('body')).toHaveCSS('color', 'rgb(22, 34, 61)');
+  await expect(manual).toHaveCSS('background-color', 'rgb(58, 92, 235)');
+  await expect(manual).toHaveCSS('color', 'rgb(255, 255, 255)');
 
   // The system switches to dark while the app is open.
   await app.page.emulateMedia({ colorScheme: 'dark' });
   await expect(html).toHaveAttribute('data-theme', 'dark');
-  await expect(html).toHaveCSS('background-color', 'rgb(31, 31, 31)');
-  await expect(app.page.locator('body')).toHaveCSS('color', 'rgb(243, 243, 243)');
+  await expect(html).toHaveCSS('background-color', 'rgb(14, 21, 36)');
+  await expect(app.page.locator('body')).toHaveCSS('color', 'rgb(243, 242, 238)');
+  await expect(manual).toHaveCSS('background-color', 'rgb(163, 183, 255)');
+  await expect(manual).toHaveCSS('color', 'rgb(14, 21, 36)');
 
   await preferences.click();
   await expect(select).toHaveValue('system');

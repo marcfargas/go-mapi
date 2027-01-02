@@ -1,9 +1,5 @@
-<!-- Regenerate ICO: magick convert tray-error.svg -define icon:auto-resize=48,32,16 ../tray-error.ico -->
-<!-- Tool used for initial generation: ImageMagick 7 (magick command) -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
-  <!-- Envelope glyph — error variant, destructive fill #C42B1C -->
-  <!-- Simple 3-path envelope: body rect + flap triangle + bottom-fold V -->
-  <rect x="4" y="12" width="40" height="26" rx="2" ry="2" fill="#C42B1C"/>
-  <path d="M4 14 L24 28 L44 14" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
-  <path d="M4 38 L18 26 M44 38 L30 26" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <path fill="#CF2F23" d="M1.5 3H10.5L15.5 8L10.5 13H1.5Q.5 13 .5 12V4Q.5 3 1.5 3Z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="1.5" d="M.5 3L5.5 8L10.5 3"/>
+  <path fill="#FFFFFF" d="M10.4 5.4H12V8.9H10.4ZM10.4 9.7H12V11.2H10.4Z"/>
 </svg>

@@ -53,7 +53,7 @@ describe('applyTheme', () => {
     expect(applyTheme('dark')).toBe('dark');
     expect(activeTheme()).toBe('dark');
     expect(WindowSetDarkTheme).toHaveBeenCalledTimes(1);
-    expect(WindowSetBackgroundColour).toHaveBeenLastCalledWith(0x1f, 0x1f, 0x1f, 255);
+    expect(WindowSetBackgroundColour).toHaveBeenLastCalledWith(0x0e, 0x15, 0x24, 255);
   });
 
   it('applies a light override even when the system is dark', () => {
@@ -61,7 +61,7 @@ describe('applyTheme', () => {
     expect(applyTheme('light')).toBe('light');
     expect(activeTheme()).toBe('light');
     expect(WindowSetLightTheme).toHaveBeenCalledTimes(1);
-    expect(WindowSetBackgroundColour).toHaveBeenLastCalledWith(0xff, 0xff, 0xff, 255);
+    expect(WindowSetBackgroundColour).toHaveBeenLastCalledWith(0xfa, 0xf9, 0xf7, 255);
   });
 
   it('follows the system appearance, including live changes', () => {
@@ -71,11 +71,11 @@ describe('applyTheme', () => {
 
     setSystemDark(true);
     expect(activeTheme()).toBe('dark');
-    expect(WindowSetBackgroundColour).toHaveBeenLastCalledWith(0x1f, 0x1f, 0x1f, 255);
+    expect(WindowSetBackgroundColour).toHaveBeenLastCalledWith(0x0e, 0x15, 0x24, 255);
 
     setSystemDark(false);
     expect(activeTheme()).toBe('light');
-    expect(WindowSetBackgroundColour).toHaveBeenLastCalledWith(0xff, 0xff, 0xff, 255);
+    expect(WindowSetBackgroundColour).toHaveBeenLastCalledWith(0xfa, 0xf9, 0xf7, 255);
   });
 
   it('ignores system changes while an override is set', () => {
@@ -147,18 +147,22 @@ describe('theme tokens', () => {
   const pairs: Array<[string, string]> = [
     ['--c-text', '--c-surface'],
     ['--c-text', '--c-surface-alt'],
-    ['--c-text', '--c-error-bg'],
-    ['--c-text', '--c-success-flash'],
+    ['--c-text', '--c-elevated'],
+    ['--c-text', '--c-tint'],
     ['--c-text-muted', '--c-surface'],
     ['--c-text-muted', '--c-surface-alt'],
+    ['--c-text-muted', '--c-elevated'],
     ['--c-on-accent', '--c-accent'],
+    ['--c-on-accent', '--c-accent-hover'],
     ['--c-accent', '--c-surface'],
+    ['--c-accent', '--c-surface-alt'],
+    ['--c-accent', '--c-tint'],
     ['--c-on-destructive', '--c-destructive'],
     ['--c-destructive', '--c-surface'],
     ['--c-destructive', '--c-surface-alt'],
-    ['--c-destructive', '--c-error-bg'],
-    ['--c-success-text', '--c-success-flash'],
-    ['--c-warning-text', '--c-warning-bg'],
+    ['--c-destructive', '--c-elevated'],
+    ['--c-success-text', '--c-surface-alt'],
+    ['--c-warning-text', '--c-surface-alt'],
   ];
 
   describe.each(['light', 'dark'] as const)('%s', (appearance) => {
@@ -167,6 +171,11 @@ describe('theme tokens', () => {
       expect(t[fg], fg).toBeDefined();
       expect(t[bg], bg).toBeDefined();
       expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it.each(['--c-surface', '--c-surface-alt', '--c-elevated'])('control borders on %s meet 3:1', (surface) => {
+      const palette = tokens[appearance];
+      expect(contrast(palette['--c-control-border'], palette[surface])).toBeGreaterThanOrEqual(3);
     });
   });
 

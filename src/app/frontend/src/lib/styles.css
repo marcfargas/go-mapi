@@ -4,26 +4,24 @@
   --space-sm: 8px;
   --space-md: 16px;
   --space-lg: 24px;
-  --c-surface: #FFFFFF;
-  --c-surface-alt: #F6F6F6;
-  --c-accent: #0067C0;
-  --c-destructive: #C42B1C;
-  --c-text: #1A1A1A;
-  --c-text-muted: #616161;
-  --c-border: #E5E5E5;
   --space-xl: 32px;
   --space-2xl: 48px;
   --space-btn-x: 12px;
-  --c-error-bg: #FEF0EE;
-  --c-success-flash: #E6F4EA;
-  --c-success-text: #137333;
+  --c-surface: #FAF9F7;
+  --c-elevated: #FFFFFF;
+  --c-surface-alt: #F3F2EE;
+  --c-tint: #E9EDFF;
+  --c-text: #16223D;
+  --c-text-muted: #556074;
+  --c-accent: #3A5CEB;
+  --c-accent-hover: #2A46C4;
   --c-on-accent: #FFFFFF;
+  --c-border: #E8E5DD;
+  --c-control-border: #556074;
+  --c-destructive: #CF2F23;
   --c-on-destructive: #FFFFFF;
-  --c-control-border: #D4D4D4;
-  --c-control-border-hover: #B5B5B5;
-  --c-warning-text: #5C2808;
-  --c-warning-bg: #FFF7ED;
-  --c-warning-border: #FED7AA;
+  --c-success-text: #1A7A46;
+  --c-warning-text: #8A5700;
   color-scheme: light;
 }
 
@@ -31,23 +29,21 @@
    --c-surface is also the native window background: keep it in step with
    SURFACE in lib/theme.ts and windowAppearance in theme.go. */
 :root[data-theme="dark"] {
-  --c-surface: #1F1F1F;
-  --c-surface-alt: #2B2B2B;
-  --c-accent: #4CC2FF;
-  --c-destructive: #FF99A4;
-  --c-text: #F3F3F3;
-  --c-text-muted: #B5B5B5;
-  --c-border: #3D3D3D;
-  --c-error-bg: #442726;
-  --c-success-flash: #1D3A26;
-  --c-success-text: #6CCB5F;
-  --c-on-accent: #00233A;
-  --c-on-destructive: #3B0A0F;
-  --c-control-border: #5A5A5A;
-  --c-control-border-hover: #7A7A7A;
-  --c-warning-text: #FCE1C4;
-  --c-warning-bg: #3A2A17;
-  --c-warning-border: #6B4A1F;
+  --c-surface: #0E1524;
+  --c-elevated: #16223D;
+  --c-surface-alt: #1F2D4D;
+  --c-tint: #1F2D4D;
+  --c-text: #F3F2EE;
+  --c-text-muted: #AEB8CC;
+  --c-accent: #A3B7FF;
+  --c-accent-hover: #BDCBFF;
+  --c-on-accent: #0E1524;
+  --c-border: #2F3D5E;
+  --c-control-border: #8391AD;
+  --c-destructive: #FF9A8F;
+  --c-on-destructive: #0E1524;
+  --c-success-text: #6FD9A0;
+  --c-warning-text: #F5C25B;
   color-scheme: dark;
 }
 
@@ -65,6 +61,9 @@ html, body {
 /* Until the theme is resolved the page stays transparent, so the window shows
    the themed native background instead of a flash of the other appearance. */
 html[data-theme] { background: var(--c-surface); }
+
+button, select, input { font-family: inherit; }
+input { accent-color: var(--c-accent); }
 
 #app {
   min-height: 100vh;
@@ -96,8 +95,8 @@ main {
   margin: 0;
   padding: 12px 16px;
   color: var(--c-warning-text);
-  background: var(--c-warning-bg);
-  border-bottom: 1px solid var(--c-warning-border);
+  background: var(--c-surface-alt);
+  border-bottom: 1px solid var(--c-warning-text);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -140,21 +139,20 @@ main {
   font-weight: 500;
   padding: 5px 12px;
   color: var(--c-text);
-  background: var(--c-surface);
+  background: var(--c-elevated);
   border: 1px solid var(--c-control-border);
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .ui-btn:hover:not(:disabled),
 .startup-preferences__toggle:hover:not(:disabled) {
-  background: var(--c-surface-alt);
-  border-color: var(--c-control-border-hover);
+  background: var(--c-tint);
+  border-color: var(--c-accent);
 }
 
-.ui-btn:focus-visible,
-.startup-preferences__toggle:focus-visible {
+:is(button, select, input, summary):focus-visible {
   outline: 2px solid var(--c-accent);
   outline-offset: 2px;
 }
@@ -206,11 +204,6 @@ main {
   background: var(--c-surface);
   border: 1px solid var(--c-control-border);
   border-radius: 4px;
-}
-
-.theme-preference select:focus-visible {
-  outline: 2px solid var(--c-accent);
-  outline-offset: 2px;
 }
 
 .email-guidance {

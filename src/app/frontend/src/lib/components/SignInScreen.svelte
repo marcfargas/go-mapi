@@ -29,11 +29,11 @@
     text-align: center;
   }
   .signin h1 { font-size: 2rem; margin: 0; }
-  .tagline { color: var(--c-text-muted, #666); margin: 0; }
-  .copy { max-width: 32em; line-height: 1.5; color: var(--c-text, #222); }
+  .tagline { color: var(--c-text-muted); margin: 0; }
+  .copy { max-width: 32em; line-height: 1.5; color: var(--c-text); }
   .signin-btn {
-    background: #1a73e8;
-    color: white;
+    background: var(--c-accent);
+    color: var(--c-on-accent);
     font-size: 1rem;
     font-weight: 600;
     padding: 0.75rem 1.5rem;
@@ -41,6 +41,6 @@
     border-radius: 4px;
     cursor: pointer;
   }
-  .signin-btn:hover { background: #1662c4; }
-  .footnote { font-size: 0.85rem; color: var(--c-text-muted, #666); }
+  .signin-btn:hover { background: var(--c-accent-hover); }
+  .footnote { font-size: 0.85rem; color: var(--c-text-muted); }
 </style>

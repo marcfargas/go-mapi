@@ -66,4 +66,7 @@
   .view:hover {
     background: var(--c-surface-alt);
   }
+  .view:focus-visible {
+    outline-color: var(--c-on-accent);
+  }
 </style>

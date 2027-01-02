@@ -34,7 +34,7 @@
     z-index: 100;
   }
   .modal {
-    background: var(--c-surface); border-radius: 8px;
+    background: var(--c-elevated); border-radius: 8px;
     max-width: 28rem; width: calc(100% - 2rem);
     padding: 1.5rem;
     box-shadow: 0 10px 30px rgba(0,0,0,0.3);
@@ -45,8 +45,9 @@
   .note { font-size: 0.85rem; color: var(--c-text-muted); }
   .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
   .actions button {
-    padding: 0.5rem 1rem; border-radius: 4px; border: 0; cursor: pointer; font-size: 0.95rem;
+    padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; font-size: 0.95rem;
   }
-  .primary { background: #1a73e8; color: white; }
+  .primary { background: var(--c-accent); color: var(--c-on-accent); border: 0; }
+  .primary:hover { background: var(--c-accent-hover); }
   .secondary { background: var(--c-surface-alt); color: var(--c-text); border: 1px solid var(--c-control-border); }
 </style>

@@ -44,11 +44,11 @@ func TestWindowAppearance(t *testing.T) {
 		if titlebar != tc.titlebar {
 			t.Errorf("windowAppearance(%q, %v) titlebar = %v, want %v", tc.theme, tc.systemDark, titlebar, tc.titlebar)
 		}
-		want := uint8(0xFF)
+		want := [3]uint8{0xFA, 0xF9, 0xF7}
 		if tc.darkBg {
-			want = 0x1F
+			want = [3]uint8{0x0E, 0x15, 0x24}
 		}
-		if bg == nil || bg.R != want || bg.G != want || bg.B != want || bg.A != 255 {
+		if bg == nil || [3]uint8{bg.R, bg.G, bg.B} != want || bg.A != 255 {
 			t.Errorf("windowAppearance(%q, %v) background = %+v, want opaque %#x", tc.theme, tc.systemDark, bg, want)
 		}
 	}

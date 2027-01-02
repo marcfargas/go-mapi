@@ -242,7 +242,7 @@
     z-index: 90;
   }
   .panel {
-    background: var(--c-surface);
+    background: var(--c-elevated);
     border-radius: 8px;
     max-width: 32rem;
     width: calc(100% - 2rem);
@@ -292,6 +292,9 @@
     background: var(--c-accent);
     color: var(--c-on-accent);
   }
+  .primary:hover:not(:disabled) {
+    background: var(--c-accent-hover);
+  }
   .status {
     display: grid;
     grid-template-columns: max-content 1fr;
@@ -309,7 +312,7 @@
   .channel-select {
     font: inherit;
     padding: 0.2rem 0.45rem;
-    border: 1px solid var(--c-border);
+    border: 1px solid var(--c-control-border);
     border-radius: 4px;
     background: var(--c-surface);
     color: var(--c-text);
@@ -329,7 +332,8 @@
   }
   .check {
     background: transparent;
-    border: 1px solid var(--c-border);
+    color: var(--c-text);
+    border: 1px solid var(--c-control-border);
     padding: 0.4rem 0.85rem;
     border-radius: 4px;
     cursor: pointer;

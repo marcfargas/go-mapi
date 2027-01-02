@@ -123,9 +123,8 @@ if ($missing) {
 $RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $ScriptDir '../..'))
 if ($Release) {
     # Wails prefers existing local assets in these paths when packaging PE
-    # resources.  Require a clean start so only this invocation's pinned Wails
-    # defaults can create them, including in a Git checkout where ignored files
-    # are not tracked by Git.
+    # resources. Require a clean start before staging the app icon and
+    # generating the remaining resources with the pinned Wails version.
     foreach ($relative in @('src/app/build/appicon.png', 'src/app/build/windows/icon.ico', 'src/app/build/windows/wails.exe.manifest')) {
         if (Test-Path -LiteralPath (Join-Path $RepoRoot $relative)) {
             throw "Release build input must be absent before Wails generation: $relative"
@@ -261,10 +260,9 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ('go-mapi-wails-' + [Guid]::NewGui
 New-Item -ItemType Directory -Path $stage | Out-Null
 $windowsBuildDir = Join-Path $appDir 'build\windows'
 $versionInfoPath = Join-Path $windowsBuildDir 'info.json'
-$tracked = @($versionInfoPath,
-    (Join-Path $appDir 'build\appicon.png'),
-    (Join-Path $windowsBuildDir 'icon.ico'),
-    (Join-Path $windowsBuildDir 'wails.exe.manifest'))
+$appIcon = Join-Path $appDir 'build\appicon.png'
+$windowsIcon = Join-Path $windowsBuildDir 'icon.ico'
+$tracked = @($versionInfoPath, $appIcon, $windowsIcon, (Join-Path $windowsBuildDir 'wails.exe.manifest'))
 $original = @{}
 foreach ($path in $tracked) {
     $original[$path] = if (Test-Path -LiteralPath $path -PathType Leaf) { [IO.File]::ReadAllBytes($path) } else { $null }
@@ -298,6 +296,8 @@ try {
         } }
     }
     New-Item -ItemType Directory -Force -Path $windowsBuildDir, $defaultDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $appDir 'assets/appicon.png') -Destination $appIcon -Force
+    if (Test-Path -LiteralPath $windowsIcon -PathType Leaf) { Remove-Item -LiteralPath $windowsIcon -Force }
     $versionInfo | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $versionInfoPath -NoNewline -Encoding ascii
     # Require a fresh Wails output, even when an earlier valid pair exists.
     Remove-Item -LiteralPath (Join-Path $defaultDir 'go-mapi.exe') -Force -ErrorAction SilentlyContinue

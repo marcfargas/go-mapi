@@ -21,8 +21,8 @@ export type Appearance = 'light' | 'dark';
 
 /** The --c-surface token of each appearance (styles.css), as RGB. */
 const SURFACE: Record<Appearance, [number, number, number]> = {
-  light: [0xff, 0xff, 0xff],
-  dark: [0x1f, 0x1f, 0x1f],
+  light: [0xfa, 0xf9, 0xf7],
+  dark: [0x0e, 0x15, 0x24],
 };
 
 let preference: ThemePreference = 'system';

@@ -54,7 +54,7 @@
 
   .signout {
     background: transparent;
-    border: 1px solid var(--c-border);
+    border: 1px solid var(--c-control-border);
     border-radius: 4px;
     padding: 4px var(--space-btn-x);
     cursor: pointer;
@@ -64,7 +64,7 @@
   }
 
   .signout:hover {
-    background: var(--c-surface-alt);
+    background: var(--c-tint);
   }
 
   .signout:focus-visible {

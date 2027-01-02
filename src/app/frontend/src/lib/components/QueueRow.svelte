@@ -146,11 +146,13 @@
   }
 
   .queue-row--error {
-    background: var(--c-error-bg);
+    background: var(--c-elevated);
+    box-shadow: inset 4px 0 var(--c-destructive);
   }
 
   .queue-row--flash {
-    background: var(--c-success-flash);
+    background: var(--c-surface-alt);
+    box-shadow: inset 4px 0 var(--c-success-text);
     transition: background-color 300ms ease-in, opacity 300ms ease-out 1200ms;
   }
 
@@ -213,7 +215,7 @@
   }
 
   .btn--primary:hover:not(:disabled) {
-    filter: brightness(0.9);
+    background: var(--c-accent-hover);
   }
 
   .btn--ghost {
@@ -223,6 +225,7 @@
   }
 
   .btn--ghost:hover:not(:disabled) {
-    background: var(--c-error-bg);
+    background: var(--c-destructive);
+    color: var(--c-on-destructive);
   }
 </style>

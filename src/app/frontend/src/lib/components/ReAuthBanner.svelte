@@ -18,4 +18,5 @@
     background: var(--c-surface); color: var(--c-destructive); border: 0;
     padding: 0.35rem 0.75rem; border-radius: 4px; font-weight: 600; cursor: pointer;
   }
+  button:focus-visible { outline-color: var(--c-on-destructive); }
 </style>

@@ -13,6 +13,8 @@ try {
     $appRoot = Join-Path $temp 'appcase'
     New-Item -ItemType Directory -Force (Join-Path $appRoot 'src/app'),(Join-Path $appRoot 'src/app/build/windows') | Out-Null
     Copy-Item (Join-Path $repo 'src/app/build.ps1') (Join-Path $appRoot 'src/app/build.ps1')
+    New-Item -ItemType Directory (Join-Path $appRoot 'src/app/assets') | Out-Null
+    Copy-Item (Join-Path $repo 'src/app/assets/appicon.png') (Join-Path $appRoot 'src/app/assets/appicon.png')
     Copy-Item (Join-Path $repo 'components.json') (Join-Path $appRoot 'components.json')
     Set-Content (Join-Path $appRoot 'src/app/VERSION') '0.0.0-dev' -NoNewline
     $env:GOMAPI_OAUTH_CLIENT_ID = 'ci-client'
@@ -23,7 +25,8 @@ try {
         if ($args[0] -eq 'version') { $global:LASTEXITCODE = 0; return 'Wails CLI v2.12.0' }
         $dir = (Get-Location).Path
         New-Item -ItemType Directory -Force (Join-Path $dir 'build/bin'),(Join-Path $dir 'build/windows') | Out-Null
-        Set-Content (Join-Path $dir 'build/appicon.png') 'generated'
+        Assert ((Get-FileHash 'build/appicon.png').Hash -eq (Get-FileHash 'assets/appicon.png').Hash) 'app icon was not staged'
+        Assert (-not (Test-Path 'build/windows/icon.ico')) 'stale Windows icon overrides app icon'
         Set-Content (Join-Path $dir 'build/windows/icon.ico') 'generated'
         Set-Content (Join-Path $dir 'build/windows/wails.exe.manifest') 'generated'
         if ($global:StubWailsMode -eq 'early') { $global:LASTEXITCODE = 7; return }
@@ -43,6 +46,11 @@ try {
     $info = Join-Path $appRoot 'src/app/build/windows/info.json'
     Set-Content $info 'info-sentinel'
     $env:CC = 'old-cc'; $env:CXX = 'old-cxx'
+    $staleIcon = Join-Path $appRoot 'src/app/build/windows/icon.ico'
+    Set-Content $staleIcon 'old-icon'
+    & $builder -UseEnvironmentCredentials -SourceCommit ('a' * 40) -OutputDirectory $standalone
+    Assert ((Get-Content $staleIcon -Raw).Trim() -eq 'old-icon') 'original Windows icon changed'
+    Remove-Item $staleIcon
     foreach ($round in 1..2) {
         & $builder -UseEnvironmentCredentials -SourceCommit ('a' * 40) -OutputDirectory $standalone
         Set-Content (Join-Path $appRoot 'src/app/VERSION') '5.0.1-alpha.4' -NoNewline
