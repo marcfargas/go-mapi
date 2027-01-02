@@ -54,7 +54,7 @@ type UpdateState struct {
 	// turns update checks off, whatever the user's preference says.
 	DisabledByPolicy bool `json:"disabledByPolicy,omitempty"`
 
-	// UpdateChannel mirrors AppSettings.UpdateChannel ("stable" | "edge").
+	// UpdateChannel reports the effective channel ("stable" | "edge").
 	UpdateChannel string `json:"updateChannel,omitempty"`
 
 	// InterceptorLatestVersion and InterceptorUpdateAvailable are advisory

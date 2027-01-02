@@ -62,15 +62,92 @@ msiexec.exe /i "go-mapi-4.0.0-x64.msi" AUTOUPDATE=0 AUTOSTART=0 /qn /norestart
 
 ## Group Policy & enterprise controls
 
-| Registry key / value (`HKLM\SOFTWARE\Policies\go-mapi`) | Type | Effect |
-| --- | --- | --- |
-| `DisableAutoUpdate` = `1` | `REG_DWORD` | Disables the `go-mapi Auto Update` SYSTEM Scheduled Task (`--update-check-silent`). |
-| `DisableUpdateChecks` = `1` | `REG_DWORD` | Disables both the Scheduled Task and in-app update checks. The app looks up no new version, offers no update, and greys out **Check for updates** and **Check for updates now** in the notification-area menu. Each user's saved preference is kept. |
+The updater reads the three rows marked **Yes**. Other rows describe the
+policy format only. They do not restrict the app. A policy never changes a
+saved preference.
+
+Set values under `SOFTWARE\Policies\go-mapi` in HKLM or HKCU. Use DWORD
+`1` for true and `0` for false. A false disable flag leaves the user's
+opt-out in effect. Users can still check manually after opting out.
+`DisableUpdateChecks=1` also blocks manual checks and **Update now**.
+Existing QWORD values for both update flags and an expandable string for
+`UpdateChannel` are also accepted. Use literal channel names.
+
+<!-- policygen:start -->
+| Policy ID | Registry value | Type | Scope | Default | Enforced here | Purpose |
+| --- | --- | --- | --- | --- | --- | --- |
+| `mode` | `Mode` | `REG_SZ` | Machine and user | `"manual"` | No | Lock draft creation to manual or auto-draft. Values are `manual`, `auto-draft`. |
+| `autostart_enabled` | `AutostartEnabled` | `REG_DWORD` | Machine and user | `true` | No | Start the app when the user signs in. |
+| `disable_auto_update` | `DisableAutoUpdate` | `REG_DWORD` | Machine | `false` | Yes | Stop the SYSTEM task from checking and installing. In-app updates remain available. |
+| `disable_update_checks` | `DisableUpdateChecks` | `REG_DWORD` | Machine | `false` | Yes | Block scheduled and in-app checks, hide offers and disable the tray update commands. |
+| `update_channel` | `UpdateChannel` | `REG_SZ` | Machine and user | Build channel | Yes | Select stable or edge for update checks and installation. An unset channel follows the installed build. Values are `stable`, `edge`. |
+| `theme` | `Theme` | `REG_SZ` | Machine and user | `"system"` | No | Choose the app appearance. Values are `system`, `light`, `dark`. |
+| `allowed_google_domains` | `AllowedGoogleDomains` | `REG_MULTI_SZ` | Machine and user | Unrestricted | No | Limit account domains. Omission allows all domains and an empty list allows none. |
+| `custom_oauth_client_id` | `CustomOAuthClientID` | `REG_SZ` | Machine | `""` | No | Select a custom Google OAuth client ID. |
+| `offline_policy_mode` | `OfflinePolicyMode` | `REG_SZ` | Machine and user | `"keep_working"` | No | Keep working with the last known policy by default. Values are `keep_working`, `fail_closed`. |
+| `telemetry_level` | `TelemetryLevel` | `REG_SZ` | Machine and user | `"standard"` | No | Turn off reporting or allow standard usage statistics without personal data. Values are `off`, `standard`. |
+| `disable_cloud_policy` | `DisableCloudPolicy` | `REG_DWORD` | Machine | `false` | No | Disable remote policy retrieval. |
+| `ui_lockdown` | `UILockdown` | `REG_DWORD` | Machine and user | `false` | No | Prevent changes in the settings interface. |
+
+<!-- policygen:end -->
+
+### Source order
+
+For each field, the evaluator takes the first valid machine value from
+HKLM, managed machine policy, then `%ProgramData%\go-mapi\policy.json`.
+It takes the first valid user value from HKCU, managed account policy,
+then `%APPDATA%\go-mapi\policy.json`. Managed inputs are part of the
+format only. This build reads local sources.
+
+Machine values take precedence. Only machine sources can impose the two
+update prohibitions. For UI lockdown either restriction wins, and domain
+lists intersect. Without an enforced value the evaluator uses a mapped
+user preference, then a recommendation, then the default. Unknown or invalid
+fields are ignored and reported by key.
+
+The SYSTEM task uses only machine sources. The app uses the same machine
+channel for checks and **Update now**. Without one it uses user policy,
+then the saved channel. With no selection, prerelease builds check edge
+and stable, and other builds check stable only.
+
+### Deploy a policy file
+
+Use a flat UTF-8 JSON object up to 64 KiB, for example
+`{"update_channel":"stable","disable_auto_update":true}`. An initial UTF-8
+BOM is accepted. Use the policy IDs exactly as written.
+
+For machine policy, provision the directory and file as an administrator.
+If the directory already exists, verify its owner and permissions first.
+Quarantine an untrusted directory and create a clean one. Do not follow
+links or take ownership of an unknown file in place. Apply these protected
+security descriptors to the directory and file respectively before use.
+
+```text
+O:SYG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;FR;;;BU)
+O:SYG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;BU)
+```
+
+SYSTEM or Administrators must own both objects and be the only writers.
+Users need read access to each object. The directory's Users grant does
+not extend to installer staging directories. The reader rejects reparse
+points and untrusted permissions. Missing or rejected files contribute
+no settings. If the machine file is unreadable, malformed or too large,
+the scheduled task logs the error and skips that run. A local user who
+opens the directory or file without sharing can stall scheduled updates
+for as long as they hold it open. The app logs an unreadable or malformed
+file and continues without its settings, including any update prohibition
+in that file. Use HKLM for restrictions that must survive a file error.
+
+Earlier updates may have left the directory accessible only to administrators.
+The scheduled task can still read it, but the app cannot. Apply the permissions
+above when deploying policy after an upgrade. Staging an update with this
+build also restores read access to the directory.
 
 Per-user settings in `%APPDATA%\go-mapi\settings.json`:
 - `"mode"`: `"manual"` (default) or `"auto-draft"` (invalid values are reported rather than silently changed)
 - `"autostart_enabled"`: `true` / `false`
 - `"update_checks_enabled"`: `true` / `false`
+- `"update_channel"`: `"stable"` or `"edge"` (omit to follow the build)
 - `"theme"`: `"system"` (default; follows the Windows app theme), `"light"` or `"dark"`
 
 ## Network & OAuth

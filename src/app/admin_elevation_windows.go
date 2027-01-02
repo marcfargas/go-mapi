@@ -158,7 +158,7 @@ func secureAdminStageTree(base string, components ...string) (string, error) {
 	// than capturing the initial ProgramData handle in a deferred argument.
 	defer func() { _ = windows.CloseHandle(parent) }()
 	current := base
-	for _, component := range components {
+	for i, component := range components {
 		if component == "" || component == "." || component == ".." || filepath.Base(component) != component {
 			return "", errors.New("invalid admin staging path component")
 		}
@@ -188,7 +188,7 @@ func secureAdminStageTree(base string, components ...string) (string, error) {
 		// Apply ownership and the protected DACL before this component becomes
 		// the parent for the next relative open. Otherwise a standard user who
 		// owned an older directory could replace its descendant between opens.
-		if err := protectAdminStageDirectory(child); err != nil {
+		if err := protectAdminStageDirectory(child, stageDirectorySDDL(components[:i+1])); err != nil {
 			windows.CloseHandle(child)
 			return "", err
 		}
@@ -198,10 +198,19 @@ func secureAdminStageTree(base string, components ...string) (string, error) {
 	return current, nil
 }
 
-func protectAdminStageDirectory(handle windows.Handle) error {
+func stageDirectorySDDL(path []string) string {
+	const adminOnly = "O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+	if len(path) == 1 && path[0] == "go-mapi" {
+		// Users must inspect the policy directory. Never inherit this grant into staging.
+		return adminOnly + "(A;;FR;;;BU)"
+	}
+	return adminOnly
+}
+
+func protectAdminStageDirectory(handle windows.Handle, sddl string) error {
 	// The directory owns the candidate. Its protected DACL is explicit,
 	// inherited by its MSI file, and never assumed from POSIX mode bits.
-	sd, err := windows.SecurityDescriptorFromString("O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	sd, err := windows.SecurityDescriptorFromString(sddl)
 	if err != nil {
 		return err
 	}

@@ -13,61 +13,29 @@ import (
 	"strings"
 	"time"
 
+	"github.com/marcfargas/go-mapi/internal/mapi/policy"
 	"github.com/marcfargas/go-mapi/internal/mapi/update"
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 )
 
 const (
-	goMapiPoliciesKeyPath = `SOFTWARE\Policies\go-mapi`
 	msiExitSuccess        = 0
 	msiExitRebootRequired = 3010
 	msiExitBusy           = 1618
 )
 
-// isPolicyDisabled reads a DWORD enterprise policy under HKLM\SOFTWARE\Policies\go-mapi.
-func isPolicyDisabled(valueName string) bool {
-	key, err := registry.OpenKey(registry.LOCAL_MACHINE, goMapiPoliciesKeyPath, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer key.Close()
-	val, _, err := key.GetIntegerValue(valueName)
-	return err == nil && val == 1
-}
-
-// policyUpdateChannel reads an optional REG_SZ UpdateChannel ("stable" | "edge")
-// override from HKLM\SOFTWARE\Policies\go-mapi. Empty means infer from Version.
-func policyUpdateChannel() string {
-	key, err := registry.OpenKey(registry.LOCAL_MACHINE, goMapiPoliciesKeyPath, registry.QUERY_VALUE)
-	if err != nil {
-		return ""
-	}
-	defer key.Close()
-	val, _, err := key.GetStringValue("UpdateChannel")
-	if err != nil {
-		return ""
-	}
-	ch := strings.ToLower(strings.TrimSpace(val))
-	if ch == update.LachispaChannelStable || ch == update.LachispaChannelEdge {
-		return ch
-	}
-	return ""
-}
-
 // Injectable seams for unit testing without mutating HKLM or launching real msiexec.
 var (
-	autoUpdateIsPolicyDisabled = isPolicyDisabled
-	autoUpdatePolicyChannel    = policyUpdateChannel
-	autoUpdateUserChannel      = func() string { return loadSettings().Settings.UpdateChannel }
-	autoUpdateOrigin           = update.DefaultLachispaOrigin
-	autoUpdateVersion          = func() string { return Version }
-	autoUpdateHTTPClient       = func(timeout time.Duration) *http.Client { return &http.Client{Timeout: timeout} }
-	autoUpdatePrepareStageDir  = prepareSilentAutoUpdateStageDir
-	autoUpdateVerifyMSI        = update.VerifyAuthenticode
-	autoUpdateMSIExecPath      = trustedMSIExecPath
-	autoUpdateStartMSIExec     = startDetachedMSIExec
-	autoUpdateRunAsMSIExec     = shellExecuteRunAs
+	readMachinePolicy         = policy.ReadMachine
+	autoUpdateUserChannel     = func() string { return loadSettings().Settings.UpdateChannel }
+	autoUpdateOrigin          = update.DefaultLachispaOrigin
+	autoUpdateVersion         = func() string { return Version }
+	autoUpdateHTTPClient      = func(timeout time.Duration) *http.Client { return &http.Client{Timeout: timeout} }
+	autoUpdatePrepareStageDir = prepareSilentAutoUpdateStageDir
+	autoUpdateVerifyMSI       = update.VerifyAuthenticode
+	autoUpdateMSIExecPath     = trustedMSIExecPath
+	autoUpdateStartMSIExec    = startDetachedMSIExec
+	autoUpdateRunAsMSIExec    = shellExecuteRunAs
 )
 
 func prepareSilentAutoUpdateStageDir() (string, error) {
@@ -100,14 +68,22 @@ func startDetachedMSIExec(msiexecPath string, args ...string) (int, error) {
 //   - Launches System32\msiexec.exe /i <msi> /qn /norestart REBOOT=ReallySuppress detached
 //     so Windows Installer can replace this running binary cleanly.
 func runSilentAutoUpdate(ctx context.Context) error {
-	if autoUpdateIsPolicyDisabled("DisableAutoUpdate") || autoUpdateIsPolicyDisabled("DisableUpdateChecks") {
-		logInfo("autoupdate: disabled by HKLM policy; skipping")
+	sources, err := readMachinePolicy()
+	if err != nil {
+		logInfo("autoupdate: machine policy: %v", err)
+		if !errors.Is(err, policy.ErrUntrusted) {
+			return nil
+		}
+	}
+	effective := resolveUpdatePolicy(sources)
+	if effective.DisableAutoUpdate || effective.DisableUpdateChecks {
+		logInfo("autoupdate: disabled by machine policy; skipping")
 		return nil
 	}
 
 	currentVersion := autoUpdateVersion()
 	client := autoUpdateHTTPClient(30 * time.Second)
-	manifest, err := update.FetchLachispaManifestForChannel(ctx, client, autoUpdateOrigin, autoUpdatePolicyChannel(), currentVersion)
+	manifest, err := update.FetchLachispaManifestForChannel(ctx, client, autoUpdateOrigin, effective.UpdateChannel, currentVersion)
 	if errors.Is(err, update.ErrNoReleaseAvailable) {
 		logInfo("autoupdate: no published release available yet")
 		return nil
@@ -169,13 +145,17 @@ func runSilentAutoUpdate(ctx context.Context) error {
 // SHA-256 + Windows Authenticode into a temp staging dir, and launches elevated
 // msiexec.exe /i <msi> /passive /norestart via UAC ("runas").
 func runInteractiveUACUpdate(ctx context.Context) error {
-	if autoUpdateIsPolicyDisabled("DisableUpdateChecks") {
+	effective := currentUpdatePolicy()
+	if effective.DisableUpdateChecks {
 		return errors.New("updates are disabled by organization policy")
 	}
 
 	currentVersion := autoUpdateVersion()
 	client := autoUpdateHTTPClient(30 * time.Second)
-	channel := autoUpdateUserChannel()
+	channel := effective.UpdateChannel
+	if channel == "" {
+		channel = autoUpdateUserChannel()
+	}
 	manifest, err := update.FetchLachispaManifestForChannel(ctx, client, autoUpdateOrigin, channel, currentVersion)
 	if err != nil {
 		return fmt.Errorf("update: fetch manifest: %w", err)

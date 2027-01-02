@@ -808,14 +808,12 @@ const updateStatusRefreshInterval = time.Minute
 func (a *App) GetUpdateState() UpdateState {
 	if state := a.updateState.Load(); state != nil {
 		snap := *state
-		if snap.UpdateChannel == "" {
-			snap.UpdateChannel = a.effectiveUpdateChannel()
-		}
+		snap.UpdateChannel = a.preferredUpdateChannel()
 		return publicUpdateState(snap)
 	}
 	return publicUpdateState(UpdateState{
 		CurrentVersion: Version,
-		UpdateChannel:  a.effectiveUpdateChannel(),
+		UpdateChannel:  a.preferredUpdateChannel(),
 	})
 }
 
@@ -843,9 +841,9 @@ func (a *App) isUpdateChecksEnabled() bool {
 	return a.settings.UpdateChecksEnabled
 }
 
-// effectiveUpdateChannel returns the user's configured update channel
+// preferredUpdateChannel returns the user's configured update channel
 // ("stable" or "edge"), falling back to the build's default channel.
-func (a *App) effectiveUpdateChannel() string {
+func (a *App) preferredUpdateChannel() string {
 	a.settingsMu.RLock()
 	ch := a.settings.UpdateChannel
 	a.settingsMu.RUnlock()
@@ -905,7 +903,8 @@ func (a *App) checkUpdates(ctx context.Context, force bool) error {
 	defer a.updateCheckMu.Unlock()
 	// The machine policy outranks the user preference and forced checks. Read
 	// it under the lock so a queued check sees a change made while it waited.
-	if updateChecksDisabledByPolicy() {
+	effective := currentUpdatePolicy()
+	if effective.DisableUpdateChecks {
 		return nil
 	}
 	enabled := a.isUpdateChecksEnabled()
@@ -917,7 +916,10 @@ func (a *App) checkUpdates(ctx context.Context, force bool) error {
 	if a.updateObservation != nil {
 		channel, interceptor = a.updateObservation()
 	}
-	updateChannel := a.effectiveUpdateChannel()
+	updateChannel := effective.UpdateChannel
+	if updateChannel == "" {
+		updateChannel = a.preferredUpdateChannel()
+	}
 	result, err := a.updates.Check(ctx, update.CheckRequest{
 		Enabled: enabled, Force: force, State: a.updateCheckState,
 		InstalledVersion: version,

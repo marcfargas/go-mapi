@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/marcfargas/go-mapi/internal/mapi"
+	"github.com/marcfargas/go-mapi/internal/mapi/policy"
 )
 
 func TestUpdatePolicyUsesOnlySupportedUserActions(t *testing.T) {
@@ -92,9 +93,9 @@ func TestMachineGuidanceUsesCurrentHealthOverHistoricalAmbiguity(t *testing.T) {
 
 func setUpdateChecksPolicy(t *testing.T, disabled bool) {
 	t.Helper()
-	orig := updateChecksDisabledByPolicy
-	updateChecksDisabledByPolicy = func() bool { return disabled }
-	t.Cleanup(func() { updateChecksDisabledByPolicy = orig })
+	orig := currentUpdatePolicy
+	currentUpdatePolicy = func() policy.Policy { return policy.Policy{DisableUpdateChecks: disabled} }
+	t.Cleanup(func() { currentUpdatePolicy = orig })
 }
 
 func TestUpdateChecksPolicyWithholdsCachedOffer(t *testing.T) {

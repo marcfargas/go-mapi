@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
+	"github.com/marcfargas/go-mapi/internal/mapi/policy"
 	"github.com/marcfargas/go-mapi/internal/mapi/update"
 )
 
@@ -125,5 +130,53 @@ func TestAppSetUpdateChannelValidatesAndPersists(t *testing.T) {
 	loaded := loadSettings()
 	if loaded.Issue != nil || loaded.Settings.UpdateChannel != update.LachispaChannelEdge {
 		t.Fatalf("persisted UpdateChannel = %q (issue=%+v), want edge", loaded.Settings.UpdateChannel, loaded.Issue)
+	}
+}
+
+func TestMachineChannelOverridesPreferenceForChecks(t *testing.T) {
+	t.Setenv("GOMAPI_APPDATA_DIR", t.TempDir())
+	original := currentUpdatePolicy
+	t.Cleanup(func() { currentUpdatePolicy = original })
+	machine := policy.Values{"update_channel": "edge", "disable_update_checks": false}
+	currentUpdatePolicy = func() policy.Policy { return resolveUpdatePolicy(policy.Sources{MachineRegistry: machine}) }
+	app := NewApp()
+	app.settings = defaultAppSettings()
+	app.settings.UpdateChecksEnabled = false
+	app.updates = nil
+	if err := app.SetUpdateChannel("stable"); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.GetUpdateState().UpdateChannel; got != "edge" {
+		t.Fatalf("effective channel %q", got)
+	}
+
+	var feeds []string
+	client := &http.Client{Transport: adminEngineTransport(func(r *http.Request) (*http.Response, error) {
+		feeds = append(feeds, r.URL.String())
+		return &http.Response{StatusCode: 404, Body: http.NoBody, Request: r}, nil
+	})}
+	engine, err := update.NewEngine(update.Config{SKU: update.App, MetadataOrigin: update.DefaultLachispaOrigin, Client: client, Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.updates = engine
+	app.updateVersion = "4.1.1"
+	app.updateObservation = func() (string, string) { return "standalone", "absent" }
+	app.runStartupUpdateCheck(context.Background())
+	if len(feeds) != 0 {
+		t.Fatal("machine permission overrode user opt-out")
+	}
+	if err := app.CheckForUpdatesNow(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(feeds, []string{update.EdgeLachispaFeedURL, update.DefaultLachispaFeedURL}) {
+		t.Fatalf("feeds: %v", feeds)
+	}
+	if got := loadSettings().Settings; got.UpdateChannel != "stable" || got.UpdateChecksEnabled {
+		t.Fatalf("preferences overwritten: %+v", got)
+	}
+	delete(machine, "update_channel")
+	if got := app.GetUpdateState().UpdateChannel; got != "stable" {
+		t.Fatalf("after policy removal: %q", got)
 	}
 }

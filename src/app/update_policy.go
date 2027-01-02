@@ -6,21 +6,33 @@ import (
 	"time"
 
 	"github.com/marcfargas/go-mapi/internal/mapi"
+	"github.com/marcfargas/go-mapi/internal/mapi/policy"
 )
 
 const storeUpdatesURI = "ms-windows-store://downloadsandupdates"
 
 const updatesDisabledGuidance = "Update checks are turned off by your organization."
 
-// updateChecksDisabledByPolicy reads the machine DisableUpdateChecks policy on
-// each call, so a Group Policy change applies to a running app. Always false
-// outside Windows. It is a variable so tests can set either policy state.
-var updateChecksDisabledByPolicy = func() bool { return isPolicyDisabled("DisableUpdateChecks") }
+// Read policy for each operation. Leave the user's check preference out:
+// a manual check can bypass an opt-out but never a machine prohibition.
+var currentUpdatePolicy = readUpdatePolicy
+
+func resolveUpdatePolicy(s policy.Sources) policy.Policy {
+	effective, ignored := policy.Resolve(s)
+	if len(ignored) > 0 {
+		logInfo("updates: ignored policy fields %q", ignored)
+	}
+	return effective
+}
 
 // applyUpdateChecksPolicy withholds every update offer while the machine policy
 // disables update checks. It leaves the user's saved preference untouched.
 func applyUpdateChecksPolicy(state UpdateState) UpdateState {
-	if !updateChecksDisabledByPolicy() {
+	effective := currentUpdatePolicy()
+	if effective.UpdateChannel != "" {
+		state.UpdateChannel = effective.UpdateChannel
+	}
+	if !effective.DisableUpdateChecks {
 		return state
 	}
 	state.DisabledByPolicy = true

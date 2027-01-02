@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marcfargas/go-mapi/internal/mapi/policy"
 	"github.com/marcfargas/go-mapi/internal/mapi/update"
 )
 
@@ -66,8 +67,7 @@ func setupAutoUpdateTestEnv(t *testing.T, currentVersion, manifestVersion string
 	}))
 	t.Cleanup(env.server.Close)
 
-	origPolicyDisabled := autoUpdateIsPolicyDisabled
-	origPolicyChannel := autoUpdatePolicyChannel
+	originalMachine := readMachinePolicy
 	origUserChannel := autoUpdateUserChannel
 	origOrigin := autoUpdateOrigin
 	origVersion := autoUpdateVersion
@@ -79,8 +79,7 @@ func setupAutoUpdateTestEnv(t *testing.T, currentVersion, manifestVersion string
 	origRunAsMSIExec := autoUpdateRunAsMSIExec
 
 	t.Cleanup(func() {
-		autoUpdateIsPolicyDisabled = origPolicyDisabled
-		autoUpdatePolicyChannel = origPolicyChannel
+		readMachinePolicy = originalMachine
 		autoUpdateUserChannel = origUserChannel
 		autoUpdateOrigin = origOrigin
 		autoUpdateVersion = origVersion
@@ -92,8 +91,7 @@ func setupAutoUpdateTestEnv(t *testing.T, currentVersion, manifestVersion string
 		autoUpdateRunAsMSIExec = origRunAsMSIExec
 	})
 
-	autoUpdateIsPolicyDisabled = func(string) bool { return false }
-	autoUpdatePolicyChannel = func() string { return "" }
+	readMachinePolicy = func() (policy.Sources, error) { return policy.Sources{}, nil }
 	autoUpdateUserChannel = func() string { return "" }
 	autoUpdateOrigin = env.server.URL
 	autoUpdateVersion = func() string { return currentVersion }
@@ -108,10 +106,12 @@ func setupAutoUpdateTestEnv(t *testing.T, currentVersion, manifestVersion string
 }
 
 func TestRunSilentAutoUpdateRespectsPolicies(t *testing.T) {
-	for _, policyName := range []string{"DisableAutoUpdate", "DisableUpdateChecks"} {
+	for _, policyName := range []string{"disable_auto_update", "disable_update_checks"} {
 		t.Run(policyName, func(t *testing.T) {
 			env := setupAutoUpdateTestEnv(t, "4.0.0", "4.0.1")
-			autoUpdateIsPolicyDisabled = func(name string) bool { return name == policyName }
+			readMachinePolicy = func() (policy.Sources, error) {
+				return policy.Sources{MachineRegistry: policy.Values{policyName: true}}, nil
+			}
 			launched := false
 			autoUpdateStartMSIExec = func(string, ...string) (int, error) {
 				launched = true
@@ -237,7 +237,7 @@ func TestRunSilentAutoUpdateVerifyFailureAndStartFailureCleanup(t *testing.T) {
 func TestRunInteractiveUACUpdatePoliciesExitCodesAndCleanup(t *testing.T) {
 	t.Run("disabled by policy", func(t *testing.T) {
 		setupAutoUpdateTestEnv(t, "4.0.0", "4.0.1")
-		autoUpdateIsPolicyDisabled = func(name string) bool { return name == "DisableUpdateChecks" }
+		setUpdateChecksPolicy(t, true)
 		err := runInteractiveUACUpdate(context.Background())
 		if err == nil || !strings.Contains(err.Error(), "organization policy") {
 			t.Fatalf("expected policy error, got %v", err)
@@ -284,5 +284,60 @@ func TestRunInteractiveUACUpdatePoliciesExitCodesAndCleanup(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMachinePolicyChannelForInstall(t *testing.T) {
+	for name, run := range map[string]func(context.Context) error{"silent": runSilentAutoUpdate, "interactive": runInteractiveUACUpdate} {
+		t.Run(name, func(t *testing.T) {
+			env := setupAutoUpdateTestEnv(t, "4.1.1", "4.1.1")
+			readMachinePolicy = func() (policy.Sources, error) {
+				return policy.Sources{MachineRegistry: policy.Values{"update_channel": "edge"}}, nil
+			}
+			autoUpdateUserChannel = func() string { t.Fatal("unexpected preference lookup"); return "stable" }
+			if err := run(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if len(env.requestedURLs) != 2 || !strings.HasSuffix(env.requestedURLs[0], "/edge.yml") {
+				t.Fatalf("feeds: %v", env.requestedURLs)
+			}
+		})
+	}
+}
+
+func TestSilentUpdateSkipsUnreadablePolicy(t *testing.T) {
+	env := setupAutoUpdateTestEnv(t, "4.1.1", "4.1.1")
+	readMachinePolicy = func() (policy.Sources, error) { return policy.Sources{}, os.ErrPermission }
+	if err := runSilentAutoUpdate(context.Background()); err != nil || len(env.requestedURLs) > 0 {
+		t.Fatalf("feeds: %v, error: %v", env.requestedURLs, err)
+	}
+}
+
+func TestSilentUpdateIgnoresUntrustedFileButKeepsRegistry(t *testing.T) {
+	for _, disabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disabled=%t", disabled), func(t *testing.T) {
+			env := setupAutoUpdateTestEnv(t, "4.1.1", "4.1.1")
+			readMachinePolicy = func() (policy.Sources, error) {
+				return policy.Sources{MachineRegistry: policy.Values{"disable_update_checks": disabled}}, fmt.Errorf("policy.json: %w", policy.ErrUntrusted)
+			}
+			if err := runSilentAutoUpdate(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if (len(env.requestedURLs) == 0) != disabled {
+				t.Fatalf("feeds: %v", env.requestedURLs)
+			}
+		})
+	}
+}
+
+func TestStageReadGrantOnlyOnSharedRoot(t *testing.T) {
+	const protected = "O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+	if got := stageDirectorySDDL([]string{"go-mapi"}); got != protected+"(A;;FR;;;BU)" {
+		t.Fatalf("shared root: %s", got)
+	}
+	for _, path := range [][]string{{"go-mapi", "update-stage"}, {"go-mapi", "admin-installer"}, {"go-mapi", "admin-installer", "4.1.1"}, {"other"}} {
+		if got := stageDirectorySDDL(path); got != protected {
+			t.Errorf("%v: %s", path, got)
+		}
 	}
 }

@@ -1,0 +1,221 @@
+[
+  {
+    "name": "defaults",
+    "sources": {},
+    "want": {
+      "allowed_google_domains": null,
+      "autostart_enabled": true,
+      "custom_oauth_client_id": "",
+      "disable_auto_update": false,
+      "disable_cloud_policy": false,
+      "disable_update_checks": false,
+      "mode": "manual",
+      "offline_policy_mode": "keep_working",
+      "telemetry_level": "standard",
+      "theme": "system",
+      "ui_lockdown": false,
+      "update_channel": ""
+    }
+  },
+  {
+    "ignored": [
+      "user_registry.disable_update_checks"
+    ],
+    "name": "each field takes its own highest machine value",
+    "sources": {
+      "machine_file": {
+        "disable_update_checks": true,
+        "mode": "manual"
+      },
+      "machine_registry": {
+        "disable_auto_update": false,
+        "update_channel": "stable"
+      },
+      "managed_machine": {
+        "disable_auto_update": true,
+        "mode": "auto-draft",
+        "update_channel": "edge"
+      },
+      "preferences": {
+        "update_checks_enabled": true
+      },
+      "user_registry": {
+        "disable_update_checks": false,
+        "mode": "manual",
+        "update_channel": "edge"
+      }
+    },
+    "want": {
+      "disable_auto_update": false,
+      "disable_update_checks": true,
+      "mode": "auto-draft",
+      "update_channel": "stable"
+    }
+  },
+  {
+    "name": "user fallback and recommendations",
+    "sources": {
+      "managed_account": {
+        "mode": "auto-draft",
+        "theme": "system"
+      },
+      "preferences": {
+        "autostart_enabled": false,
+        "update_channel": "edge"
+      },
+      "recommended": {
+        "autostart_enabled": true,
+        "telemetry_level": "off"
+      },
+      "user_file": {
+        "mode": "manual",
+        "update_channel": "stable"
+      },
+      "user_registry": {
+        "theme": "dark"
+      }
+    },
+    "want": {
+      "autostart_enabled": false,
+      "mode": "auto-draft",
+      "telemetry_level": "off",
+      "theme": "dark",
+      "update_channel": "stable"
+    }
+  },
+  {
+    "name": "absent machine policies and inverted opt-out",
+    "sources": {
+      "preferences": {
+        "update_channel": "edge",
+        "update_checks_enabled": false
+      },
+      "recommended": {
+        "update_channel": "stable"
+      }
+    },
+    "want": {
+      "disable_update_checks": true,
+      "update_channel": "edge"
+    }
+  },
+  {
+    "name": "machine permission leaves user opt-out intact",
+    "sources": {
+      "machine_registry": {
+        "disable_update_checks": false
+      },
+      "preferences": {
+        "update_checks_enabled": false
+      }
+    },
+    "want": {
+      "disable_update_checks": true
+    }
+  },
+  {
+    "name": "restrictive winners and duplicate domains",
+    "sources": {
+      "machine_file": {
+        "allowed_google_domains": [
+          "a.example",
+          "b.example",
+          "a.example"
+        ],
+        "ui_lockdown": false
+      },
+      "managed_account": {
+        "allowed_google_domains": [
+          "b.example",
+          "c.example"
+        ],
+        "ui_lockdown": true
+      },
+      "user_file": {
+        "allowed_google_domains": [
+          "a.example"
+        ],
+        "ui_lockdown": false
+      }
+    },
+    "want": {
+      "allowed_google_domains": [
+        "b.example"
+      ],
+      "ui_lockdown": true
+    }
+  },
+  {
+    "name": "disjoint restrictions stay empty",
+    "sources": {
+      "managed_machine": {
+        "allowed_google_domains": [
+          "a.example"
+        ],
+        "ui_lockdown": true
+      },
+      "user_file": {
+        "allowed_google_domains": [
+          "b.example"
+        ],
+        "ui_lockdown": false
+      }
+    },
+    "want": {
+      "allowed_google_domains": [],
+      "ui_lockdown": true
+    }
+  },
+  {
+    "name": "empty is distinct from absent",
+    "sources": {
+      "user_file": {
+        "allowed_google_domains": []
+      }
+    },
+    "want": {
+      "allowed_google_domains": []
+    }
+  },
+  {
+    "ignored": [
+      "machine_file.allowed_google_domains",
+      "machine_registry.Mode",
+      "machine_registry.disable_auto_update",
+      "machine_registry.mode",
+      "machine_registry.update_channel",
+      "preferences.disable_cloud_policy",
+      "user_file.custom_oauth_client_id",
+      "user_file.future"
+    ],
+    "name": "invalid or unknown fields do not mask valid lower values",
+    "sources": {
+      "machine_file": {
+        "allowed_google_domains": [
+          true
+        ],
+        "disable_auto_update": true,
+        "update_channel": "edge"
+      },
+      "machine_registry": {
+        "Mode": "manual",
+        "disable_auto_update": 1,
+        "mode": null,
+        "update_channel": "nightly"
+      },
+      "preferences": {
+        "disable_cloud_policy": true
+      },
+      "user_file": {
+        "custom_oauth_client_id": "invalid",
+        "future": true,
+        "mode": "auto-draft"
+      }
+    },
+    "want": {
+      "disable_auto_update": true,
+      "mode": "auto-draft",
+      "update_channel": "edge"
+    }
+  }
+]

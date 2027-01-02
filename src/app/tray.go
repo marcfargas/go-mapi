@@ -141,7 +141,7 @@ func (a *App) onTrayReady() {
 	mToggleUpdates := systray.AddMenuItemCheckbox(
 		"Check for updates",
 		"Background check every 24 hours and on startup",
-		a.isUpdateChecksEnabled() && !updateChecksDisabledByPolicy(),
+		a.isUpdateChecksEnabled() && !currentUpdatePolicy().DisableUpdateChecks,
 	)
 	// D-06: manual action bypasses the 24h cadence.
 	mCheckNow := systray.AddMenuItem("Check for updates now", "Check for a newer release")
